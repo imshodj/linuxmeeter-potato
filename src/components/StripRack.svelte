@@ -1,6 +1,7 @@
 <script lang="ts">
   import { mixer } from "../lib/state/mixer.svelte";
   import { setContentSize } from "../lib/window";
+  import { zoom } from "../lib/state/zoom.svelte";
   import InputStrip from "./InputStrip.svelte";
   import BusStrip from "./BusStrip.svelte";
 
@@ -8,8 +9,23 @@
   let virtual = $derived(mixer.strips.filter((s) => s.kind === "virtual"));
 
   const WINDOW_H = 860;
+  /** Topbar + rack padding + the groups' min-height: everything visible. */
+  const NATURAL_H = 40 + 32 + 560;
   let rack: HTMLElement;
   let fitted = false;
+
+  function contentWidth(): number {
+    const groups = Array.from(rack.querySelectorAll<HTMLElement>(".group"));
+    return groups.reduce((sum, g) => sum + g.offsetWidth, 0) + 16 * (groups.length + 1);
+  }
+
+  // Tell FIT mode how big the mixer is whenever its population changes.
+  $effect(() => {
+    void mixer.strips.length;
+    void mixer.buses.length;
+    if (!rack) return;
+    requestAnimationFrame(() => zoom.setNatural(contentWidth(), NATURAL_H));
+  });
 
   // The window is resizable. Once, at startup, fit it to the strip content
   // (clamped to the screen); after that the user's size wins and the rack
@@ -19,12 +35,12 @@
     void mixer.buses.length;
     if (!rack || fitted || mixer.strips.length === 0) return;
     fitted = true;
+    // FIT mode scales to the window instead; keep the user's window size.
+    if (zoom.fit) return;
     requestAnimationFrame(() => {
-      const groups = Array.from(rack.querySelectorAll<HTMLElement>(".group"));
-      if (groups.length === 0) return;
-      const content = groups.reduce((sum, g) => sum + g.offsetWidth, 0) + 16 * (groups.length + 1);
-      const width = Math.min(content, window.screen.availWidth - 32);
-      const height = Math.min(WINDOW_H, window.screen.availHeight - 32);
+      const z = zoom.level;
+      const width = Math.min(contentWidth() * z, window.screen.availWidth - 32);
+      const height = Math.min(WINDOW_H * z, window.screen.availHeight - 32);
       void setContentSize(width, height);
     });
   });

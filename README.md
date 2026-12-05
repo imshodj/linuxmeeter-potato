@@ -24,7 +24,8 @@ OBS, or any recorder can use.
 - **Potato-sized** — 5 hardware + 3 virtual input strips, 8 output buses
 - **Output buses** — A1–A5 to hardware devices, B1–B3 as **virtual
   microphones** (post-limiter) selectable in any app
-- **Resizable window** — drag any edge or maximize; taller = longer faders
+- **Resizable window + UI scale** — drag any edge or maximize; zoom 50–200%
+  (Ctrl+scroll) or FIT to scale the whole mixer to the window
 - **Routing matrix** — A1–A5 / B1–B3 toggles per strip, applied as live
   PipeWire links; mute/solo; peak/RMS metering with clip latch at 30 fps
 - **Default-output takeover** — one click makes the System strip your

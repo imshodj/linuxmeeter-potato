@@ -2,12 +2,14 @@
   import { onMount } from "svelte";
   import { mixer } from "./lib/state/mixer.svelte";
   import { ui } from "./lib/state/ui.svelte";
+  import { zoom } from "./lib/state/zoom.svelte";
   import TopBar from "./components/TopBar.svelte";
   import StripRack from "./components/StripRack.svelte";
   import EqPanel from "./components/EqPanel.svelte";
   import DynPanel from "./components/DynPanel.svelte";
 
   onMount(() => {
+    zoom.init();
     void mixer.init();
   });
 

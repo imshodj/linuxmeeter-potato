@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { ipc } from "../lib/ipc";
   import { mixer } from "../lib/state/mixer.svelte";
+  import { zoom } from "../lib/state/zoom.svelte";
   import { startDragging, toggleMaximize } from "../lib/window";
   import WindowControls from "./WindowControls.svelte";
 
@@ -54,6 +55,20 @@
       onclick={toggleAutostart}
     >
       AUTOSTART
+    </button>
+  </div>
+  <div class="zoom" title="UI scale (Ctrl + scroll, Ctrl +/−, Ctrl 0 resets)">
+    <button class="zbtn" title="Smaller" onclick={() => zoom.step(-1)}>−</button>
+    <button class="zval" title="Reset to 100%" onclick={() => zoom.set(1)}>{Math.round(zoom.level * 100)}%</button>
+    <button class="zbtn" title="Larger" onclick={() => zoom.step(1)}>+</button>
+    <button
+      class="toggle"
+      class:active={zoom.fit}
+      aria-pressed={zoom.fit}
+      title="Scale the whole mixer to fit the window"
+      onclick={() => zoom.toggleFit()}
+    >
+      FIT
     </button>
   </div>
   <button class="iconbtn" title="Settings">
@@ -137,6 +152,36 @@
     background: var(--accent-glow);
     color: var(--accent);
     border-color: var(--accent);
+  }
+  .zoom {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+  .zoom .toggle {
+    margin-left: 4px;
+  }
+  .zbtn,
+  .zval {
+    height: 24px;
+    background: var(--bg-3);
+    border: 1px solid var(--border-0);
+    border-radius: 2px;
+    box-shadow: inset 0 1px 0 var(--hl-top);
+    color: var(--text-2);
+  }
+  .zbtn {
+    width: 22px;
+    font: 500 13px var(--mono);
+  }
+  .zval {
+    width: 46px;
+    font: 500 10px var(--mono);
+  }
+  .zbtn:hover,
+  .zval:hover {
+    background: var(--bg-4);
+    color: var(--text-1);
   }
   .chip svg {
     color: var(--text-3);

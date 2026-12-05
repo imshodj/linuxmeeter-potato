@@ -42,7 +42,7 @@
 
   onMount(() => {
     readColors();
-    const dpr = window.devicePixelRatio || 1;
+    let dpr = window.devicePixelRatio || 1;
     const ctx = canvas.getContext("2d", { alpha: false })!;
     const state = getMeter(key);
 
@@ -50,11 +50,14 @@
     // Resizing the backing store clears it, so the meter owes a repaint even
     // if its values have not moved.
     const resize = () => {
+      dpr = window.devicePixelRatio || 1;
       canvas.width = W * dpr;
       canvas.height = Math.max(1, Math.round(canvas.clientHeight * dpr));
       markDirty(key);
     };
     resize();
+    // UI zoom changes devicePixelRatio without changing the CSS size.
+    window.addEventListener("lm-zoom", resize);
     const ro = new ResizeObserver(resize);
     ro.observe(canvas);
 
@@ -125,6 +128,7 @@
       unregister();
       io.disconnect();
       ro.disconnect();
+      window.removeEventListener("lm-zoom", resize);
     };
   });
 
