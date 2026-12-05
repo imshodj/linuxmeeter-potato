@@ -24,7 +24,9 @@
   );
   let deviceDisplay = $derived(
     strip.kind === "hardware"
-      ? (mixer.devices.find((d) => d.nodeName === strip.hwKey)?.description ?? strip.hwKey ?? "—")
+      ? strip.hwKey === null
+        ? "select input…"
+        : (mixer.devices.find((d) => d.nodeName === strip.hwKey)?.description ?? strip.hwKey)
       : `lm.strip.${strip.id}`,
   );
 </script>

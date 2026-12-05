@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { BusState } from "../lib/types";
+  import { isHardwareBus, type BusState } from "../lib/types";
   import { mixer } from "../lib/state/mixer.svelte";
   import StripHeader from "./StripHeader.svelte";
   import Meter from "./Meter.svelte";
@@ -14,7 +14,7 @@
   }
   let { bus }: Props = $props();
 
-  let isVirtual = $derived(bus.targetHwKey === null);
+  let isVirtual = $derived(!isHardwareBus(bus.id));
   let deviceOptions = $derived(
     isVirtual
       ? []
@@ -23,7 +23,9 @@
   let deviceDisplay = $derived(
     isVirtual
       ? "virtual source"
-      : (mixer.devices.find((d) => d.nodeName === bus.targetHwKey)?.description ?? bus.targetHwKey ?? "—"),
+      : bus.targetHwKey === null
+        ? "select output…"
+        : (mixer.devices.find((d) => d.nodeName === bus.targetHwKey)?.description ?? bus.targetHwKey),
   );
 </script>
 

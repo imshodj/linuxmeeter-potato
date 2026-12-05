@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import { ipc } from "../lib/ipc";
   import { mixer } from "../lib/state/mixer.svelte";
-  import { startDragging } from "../lib/window";
+  import { startDragging, toggleMaximize } from "../lib/window";
   import WindowControls from "./WindowControls.svelte";
 
   let autostart = $state(false);
@@ -15,17 +15,20 @@
   }
 
   /** Drag only from non-interactive surface (buttons stop propagation naturally
-   *  because we check the event target). */
-  function onpointerdown(e: PointerEvent) {
+   *  because we check the event target). A double-click toggles maximize —
+   *  mousedown (not pointerdown) because only it carries the click count, and
+   *  it must be decided here: once a drag starts, GTK owns the pointer. */
+  function onmousedown(e: MouseEvent) {
     if (e.button !== 0) return;
     const el = e.target as HTMLElement;
     if (el.closest("button, input, [data-no-drag]")) return;
-    void startDragging();
+    if (e.detail === 2) void toggleMaximize();
+    else void startDragging();
   }
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -- window-drag surface, not a semantic control -->
-<header class="topbar" {onpointerdown}>
+<header class="topbar" {onmousedown}>
   <div class="wordmark">LINUXMEETER</div>
   <div class="center">
     <button class="chip" title="Profile">

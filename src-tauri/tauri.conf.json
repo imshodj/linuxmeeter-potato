@@ -13,11 +13,14 @@
     "windows": [
       {
         "title": "linuxmeeter",
-        "width": 1136,
-        "height": 800,
+        "width": 1600,
+        "height": 860,
+        "minWidth": 640,
+        "minHeight": 520,
         "decorations": false,
         "transparent": false,
-        "resizable": false
+        "resizable": true,
+        "maximizable": true
       }
     ],
     "security": {

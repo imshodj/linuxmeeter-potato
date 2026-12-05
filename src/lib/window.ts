@@ -19,7 +19,11 @@ export async function close(): Promise<void> {
   if (IS_TAURI) await (await win()).close();
 }
 
-/** The window is non-resizable; the app sizes it to fit the strip content. */
+export async function toggleMaximize(): Promise<void> {
+  if (IS_TAURI) await (await win()).toggleMaximize();
+}
+
+/** Used once at startup to fit the window to the strips; the user can resize freely after. */
 export async function setContentSize(width: number, height: number): Promise<void> {
   if (!IS_TAURI) return;
   const { LogicalSize } = await import("@tauri-apps/api/dpi");

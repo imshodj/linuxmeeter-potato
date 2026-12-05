@@ -6,8 +6,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A VoiceMeeter-style virtual audio mixer for Linux: Tauri 2 shell + Svelte 5 frontend +
 a Rust PipeWire engine. Input strips (hardware capture or virtual sinks apps play into)
-run gate → comp → EQ, feed a routing matrix, and land on four buses (A1/A2 → hardware
-sinks, B1/B2 → virtual microphones). DSP is the LSP LV2 plugins hosted inside
+run gate → comp → EQ, feed a routing matrix, and land on eight buses (A1–A5 → hardware
+sinks, B1–B3 → virtual microphones). The layout follows VoiceMeeter Potato: 5 hardware +
+3 virtual input strips. `persist::fill_potato_layout` pads older/smaller profiles up to
+that on load; new hardware strips and A buses start unassigned (no module loaded,
+offline) until the user picks a device. DSP is the LSP LV2 plugins hosted inside
 `libpipewire-module-filter-chain`.
 
 ## Commands
@@ -219,8 +222,10 @@ plus on shutdown. `sanitize()` clears state that must not survive a restart (sol
 - **`mockup/index.html` is the living design spec**; `src/styles/tokens.css` is the
   ported single source of truth for color/layout. Accent is amber `#FFB020`. Use the
   tokens, don't hardcode colors.
-- The window is **non-resizable** and self-sizes: `StripRack.svelte` measures its groups
-  and calls `setContentSize` whenever the strip/bus population changes.
+- The window is **resizable** (Tauri's own undecorated-resize handling on Linux).
+  `StripRack.svelte` fits it to the strips once at startup, clamped to the screen; after
+  that the rack scrolls when smaller and centers when larger. Extra height becomes
+  fader/meter travel. Double-click the top bar or use the □ button to maximize.
 - Tauri 2 window APIs silently no-op without `src-tauri/capabilities/default.json`
   granting `core:window:allow-*`. Don't remove or trim that file.
 - WebKitGTK caches Vite modules across dev-server restarts and renders the UI unstyled;

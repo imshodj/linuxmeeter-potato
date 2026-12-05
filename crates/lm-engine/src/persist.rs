@@ -8,7 +8,9 @@ use std::fs;
 use std::io;
 use std::path::PathBuf;
 
-use lm_protocol::{BusState, StripKind, StripState};
+use lm_protocol::{
+    BusId, BusState, CompParams, EqParams, GateParams, LimiterParams, StripKind, StripState,
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -56,6 +58,7 @@ pub fn load_profile(name: &str) -> Option<Profile> {
     match toml::from_str::<Profile>(&text) {
         Ok(mut p) => {
             sanitize(&mut p);
+            fill_potato_layout(&mut p.strips, &mut p.buses);
             tracing::info!("loaded profile {name} ({})", path.display());
             Some(p)
         }
@@ -86,7 +89,71 @@ fn sanitize(p: &mut Profile) {
         }
     }
     for b in &mut p.buses {
-        b.online = true;
+        // An A bus with no device assigned has no module loaded.
+        b.online = !b.id.is_hardware() || b.target_hw_key.is_some();
+    }
+}
+
+/// VoiceMeeter Potato channel counts.
+pub const HARDWARE_STRIPS: usize = 5;
+pub const VIRTUAL_STRIPS: usize = 3;
+
+/// Pad a mixer out to the Potato layout: 5 hardware + 3 virtual input strips,
+/// A1–A5 + B1–B3 buses, and a route entry for every bus on every strip.
+/// Existing strips/buses are never altered or reordered, so older 4-bus
+/// profiles upgrade in place. New hardware strips and A buses start with no
+/// device assigned (offline until the user picks one).
+pub fn fill_potato_layout(strips: &mut Vec<StripState>, buses: &mut Vec<BusState>) {
+    let mut next_id = strips.iter().map(|s| s.id).max().unwrap_or(0) + 1;
+    let count = |strips: &Vec<StripState>, k: StripKind| strips.iter().filter(|s| s.kind == k).count();
+
+    while count(strips, StripKind::Hardware) < HARDWARE_STRIPS {
+        let n = count(strips, StripKind::Hardware) + 1;
+        let at = strips.iter().rposition(|s| s.kind == StripKind::Hardware).map_or(0, |i| i + 1);
+        strips.insert(at, blank_strip(next_id, StripKind::Hardware, &format!("Input {n}")));
+        next_id += 1;
+    }
+    while count(strips, StripKind::Virtual) < VIRTUAL_STRIPS {
+        let n = count(strips, StripKind::Virtual) + 1;
+        strips.push(blank_strip(next_id, StripKind::Virtual, &format!("Virtual {n}")));
+        next_id += 1;
+    }
+    for s in strips.iter_mut() {
+        for b in BusId::ALL {
+            s.routes.entry(b).or_insert(false);
+        }
+    }
+
+    for id in BusId::ALL {
+        if !buses.iter().any(|b| b.id == id) {
+            buses.push(BusState {
+                id,
+                label: format!("{id:?}"),
+                target_hw_key: None,
+                online: !id.is_hardware(),
+                gain_db: 0.0,
+                mute: false,
+                limiter: LimiterParams::default(),
+            });
+        }
+    }
+    buses.sort_by_key(|b| b.id);
+}
+
+fn blank_strip(id: u32, kind: StripKind, label: &str) -> StripState {
+    StripState {
+        id,
+        kind,
+        label: label.into(),
+        hw_key: None,
+        online: kind == StripKind::Virtual,
+        gain_db: 0.0,
+        mute: false,
+        solo: false,
+        routes: BusId::ALL.iter().map(|b| (*b, false)).collect(),
+        gate: GateParams::default(),
+        comp: CompParams::default(),
+        eq: EqParams::default(),
     }
 }
 
@@ -277,6 +344,42 @@ releaseMs = 50.0
         assert_eq!(back.strips[0].gain_db, -6.0);
         sanitize(&mut back);
         assert_eq!(back.strips[0].eq.bands.len(), 8, "defaults then migration give a full band set");
+    }
+
+    /// A pre-Potato profile (2 hw-less strips, 1 bus, 4-key routes) grows to
+    /// 5+3 strips and 8 buses without touching what the user already had.
+    #[test]
+    fn potato_layout_upgrades_old_profiles_in_place() {
+        let mut p = profile(vec![strip(1, StripKind::Hardware), strip(2, StripKind::Virtual)]);
+        p.strips[0].routes.remove(&BusId::A3);
+        fill_potato_layout(&mut p.strips, &mut p.buses);
+
+        let hw: Vec<_> = p.strips.iter().filter(|s| s.kind == StripKind::Hardware).collect();
+        let virt: Vec<_> = p.strips.iter().filter(|s| s.kind == StripKind::Virtual).collect();
+        assert_eq!(hw.len(), 5);
+        assert_eq!(virt.len(), 3);
+        assert_eq!(p.strips[0].id, 1, "existing strips keep their place");
+        assert_eq!(p.strips[0].hw_key.as_deref(), Some("alsa_input.usb-foo"));
+        assert!(hw[1..].iter().all(|s| s.hw_key.is_none() && !s.online));
+        let mut ids: Vec<_> = p.strips.iter().map(|s| s.id).collect();
+        ids.sort();
+        ids.dedup();
+        assert_eq!(ids.len(), 8, "strip ids must stay unique");
+
+        assert_eq!(p.buses.iter().map(|b| b.id).collect::<Vec<_>>(), BusId::ALL.to_vec());
+        assert_eq!(p.buses[0].target_hw_key.as_deref(), Some("alsa_output.hdmi"));
+        assert!(p.strips.iter().all(|s| s.routes.len() == 8));
+        assert_eq!(p.strips[0].routes[&BusId::A1], true, "existing routes survive");
+    }
+
+    #[test]
+    fn potato_layout_is_idempotent() {
+        let mut p = profile(vec![strip(1, StripKind::Hardware)]);
+        fill_potato_layout(&mut p.strips, &mut p.buses);
+        let (s, b) = (p.strips.clone(), p.buses.clone());
+        fill_potato_layout(&mut p.strips, &mut p.buses);
+        assert_eq!(p.strips, s);
+        assert_eq!(p.buses, b);
     }
 
     #[test]

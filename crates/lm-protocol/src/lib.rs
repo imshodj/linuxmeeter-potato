@@ -9,12 +9,23 @@ use std::collections::BTreeMap;
 pub enum BusId {
     A1,
     A2,
+    A3,
+    A4,
+    A5,
     B1,
     B2,
+    B3,
 }
 
 impl BusId {
-    pub const ALL: [BusId; 4] = [BusId::A1, BusId::A2, BusId::B1, BusId::B2];
+    /// VoiceMeeter Potato layout: five hardware outputs, three virtual mics.
+    pub const ALL: [BusId; 8] =
+        [BusId::A1, BusId::A2, BusId::A3, BusId::A4, BusId::A5, BusId::B1, BusId::B2, BusId::B3];
+
+    /// A buses feed a hardware sink; B buses are virtual sources (mics).
+    pub fn is_hardware(&self) -> bool {
+        matches!(self, BusId::A1 | BusId::A2 | BusId::A3 | BusId::A4 | BusId::A5)
+    }
 
     /// Lowercase node-name fragment: `lm.bus.a1`.
     pub fn node_base(&self) -> String {
@@ -186,7 +197,8 @@ impl StripState {
 pub struct BusState {
     pub id: BusId,
     pub label: String,
-    /// `node.name` of the hardware sink this bus feeds (A buses). None = virtual source (B buses).
+    /// `node.name` of the hardware sink this bus feeds. Always None for B
+    /// buses (virtual sources); None on an A bus means "no device assigned".
     pub target_hw_key: Option<String>,
     pub online: bool,
     pub gain_db: f32,
@@ -206,7 +218,7 @@ impl BusState {
 
     /// Node whose output ports carry the post-limiter signal (meter tap point).
     pub fn tap_node(&self) -> String {
-        if self.target_hw_key.is_some() {
+        if self.id.is_hardware() {
             format!("{}.out", self.node_base())
         } else {
             self.node_base()
@@ -513,8 +525,18 @@ mod tests {
     }
 
     #[test]
-    fn bus_ids_cover_two_hardware_and_two_virtual() {
-        assert_eq!(BusId::ALL.len(), 4);
-        assert_eq!(BusId::ALL, [BusId::A1, BusId::A2, BusId::B1, BusId::B2]);
+    fn bus_ids_cover_five_hardware_and_three_virtual() {
+        assert_eq!(BusId::ALL.len(), 8);
+        assert_eq!(BusId::ALL.iter().filter(|b| b.is_hardware()).count(), 5);
+        assert_eq!(BusId::ALL.iter().filter(|b| !b.is_hardware()).count(), 3);
+        assert_eq!(BusId::A5.node_base(), "lm.bus.a5");
+        assert_eq!(BusId::B3.node_base(), "lm.bus.b3");
+    }
+
+    /// An A bus with no device yet still taps its `.out` node, never the
+    /// virtual-source name.
+    #[test]
+    fn unassigned_a_bus_still_taps_out_node() {
+        assert_eq!(bus(BusId::A4, None).tap_node(), "lm.bus.a4.out");
     }
 }

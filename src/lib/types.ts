@@ -1,7 +1,11 @@
 /** Mirrors crates/lm-protocol (serde-renamed to camelCase at the IPC boundary). */
 
-export type BusId = "A1" | "A2" | "B1" | "B2";
-export const BUS_IDS: BusId[] = ["A1", "A2", "B1", "B2"];
+/** VoiceMeeter Potato layout: A1–A5 hardware outputs, B1–B3 virtual mics. */
+export type BusId = "A1" | "A2" | "A3" | "A4" | "A5" | "B1" | "B2" | "B3";
+export const BUS_IDS: BusId[] = ["A1", "A2", "A3", "A4", "A5", "B1", "B2", "B3"];
+
+/** A buses feed hardware sinks; B buses are virtual sources. */
+export const isHardwareBus = (id: BusId): boolean => id.startsWith("A");
 
 export type StripKind = "virtual" | "hardware";
 

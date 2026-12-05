@@ -153,13 +153,19 @@ class MixerStore {
 
   setStripDevice(stripId: number, hwKey: string): void {
     const s = this.strip(stripId);
-    if (s) s.hwKey = hwKey;
+    if (s) {
+      s.hwKey = hwKey;
+      s.online = this.devices.some((d) => d.nodeName === hwKey);
+    }
     void ipc.setStripDevice(stripId, hwKey);
   }
 
   setBusTarget(bus: BusId, hwKey: string): void {
     const b = this.bus(bus);
-    if (b) b.targetHwKey = hwKey;
+    if (b) {
+      b.targetHwKey = hwKey;
+      b.online = true;
+    }
     void ipc.setBusTarget(bus, hwKey);
   }
 

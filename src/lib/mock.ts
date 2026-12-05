@@ -4,7 +4,7 @@
  * meters actually respond when you pull a fader or punch a route button —
  * design iteration feels like the real app.
  */
-import type { AppState, BusId, MeterFrame, StripState } from "./types";
+import { BUS_IDS, type AppState, type BusId, type MeterFrame, type StripState } from "./types";
 import type { Ipc, Target } from "./ipc";
 import { powerSum } from "./utils/db";
 
@@ -56,12 +56,8 @@ const defaultGate = () => ({ enabled: false, thresholdDb: -40, attackMs: 20, rel
 const defaultComp = () => ({ enabled: false, thresholdDb: -18, ratio: 4, attackMs: 20, releaseMs: 100, makeupDb: 0 });
 const defaultLimiter = () => ({ enabled: true, thresholdDb: -1, releaseMs: 50 });
 
-const routes = (on: BusId[]): Record<BusId, boolean> => ({
-  A1: on.includes("A1"),
-  A2: on.includes("A2"),
-  B1: on.includes("B1"),
-  B2: on.includes("B2"),
-});
+const routes = (on: BusId[]): Record<BusId, boolean> =>
+  Object.fromEntries(BUS_IDS.map((b) => [b, on.includes(b)])) as Record<BusId, boolean>;
 
 const state: AppState = {
   profileName: "Default",
@@ -69,15 +65,22 @@ const state: AppState = {
   strips: [
     { id: 1, kind: "hardware", label: "Mic", hwKey: "alsa_input.usb-ZOOM_Corporation_UAC-2", online: true, gainDb: -4, mute: false, solo: false, routes: routes(["A2", "B1"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq() },
     { id: 2, kind: "hardware", label: "Line In", hwKey: "alsa_input.pci-0000_31_00.4.analog-stereo", online: true, gainDb: -12, mute: false, solo: false, routes: routes(["A1"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq() },
-    { id: 3, kind: "virtual", label: "System", hwKey: null, online: true, gainDb: 0, mute: false, solo: false, routes: routes(["A1", "A2"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq() },
-    { id: 4, kind: "virtual", label: "Music", hwKey: null, online: true, gainDb: -3.2, mute: false, solo: false, routes: routes(["A1", "A2", "B1"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq() },
-    { id: 5, kind: "virtual", label: "Chat", hwKey: null, online: true, gainDb: -6, mute: false, solo: false, routes: routes(["A2", "B1"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq() },
+    { id: 3, kind: "hardware", label: "Webcam", hwKey: "alsa_input.usb-046d_HD_Pro_Webcam_C920", online: true, gainDb: -8, mute: true, solo: false, routes: routes(["B2"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq() },
+    { id: 4, kind: "hardware", label: "Input 4", hwKey: null, online: false, gainDb: 0, mute: false, solo: false, routes: routes([]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq() },
+    { id: 5, kind: "hardware", label: "Input 5", hwKey: null, online: false, gainDb: 0, mute: false, solo: false, routes: routes([]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq() },
+    { id: 6, kind: "virtual", label: "System", hwKey: null, online: true, gainDb: 0, mute: false, solo: false, routes: routes(["A1", "A2"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq() },
+    { id: 7, kind: "virtual", label: "Music", hwKey: null, online: true, gainDb: -3.2, mute: false, solo: false, routes: routes(["A1", "A2", "B1"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq() },
+    { id: 8, kind: "virtual", label: "Chat", hwKey: null, online: true, gainDb: -6, mute: false, solo: false, routes: routes(["A2", "B1"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq() },
   ],
   buses: [
     { id: "A1", label: "Speakers", targetHwKey: "alsa_output.pci-0000_2f_00.1.hdmi-stereo", online: true, gainDb: 0, mute: false, limiter: defaultLimiter() },
     { id: "A2", label: "Headphones", targetHwKey: "alsa_output.usb-ZOOM_Corporation_UAC-2", online: true, gainDb: -2.5, mute: false, limiter: defaultLimiter() },
+    { id: "A3", label: "A3", targetHwKey: null, online: false, gainDb: 0, mute: false, limiter: defaultLimiter() },
+    { id: "A4", label: "A4", targetHwKey: null, online: false, gainDb: 0, mute: false, limiter: defaultLimiter() },
+    { id: "A5", label: "A5", targetHwKey: null, online: false, gainDb: 0, mute: false, limiter: defaultLimiter() },
     { id: "B1", label: "Stream Mic", targetHwKey: null, online: true, gainDb: 0, mute: false, limiter: defaultLimiter() },
     { id: "B2", label: "Aux", targetHwKey: null, online: true, gainDb: -6, mute: false, limiter: defaultLimiter() },
+    { id: "B3", label: "VAIO 3", targetHwKey: null, online: true, gainDb: 0, mute: false, limiter: defaultLimiter() },
   ],
   devices: [
     { nodeName: "alsa_input.usb-ZOOM_Corporation_UAC-2", description: "ZOOM UAC-2", mediaClass: "Audio/Source", serial: 67, channels: 2 },
@@ -91,9 +94,12 @@ const state: AppState = {
 const sims = new Map<number, Sim>([
   [1, makeSim("speech", -24, 9, 1.7)],
   [2, makeSim("steady", -36, 3, 4.1)],
-  [3, makeSim("steady", -30, 6, 2.3)],
-  [4, makeSim("music", -11, 4, 0.4)],
-  [5, makeSim("speech", -22, 8, 3.6)],
+  [3, makeSim("speech", -28, 9, 2.9)],
+  [4, makeSim("steady", -40, 3, 1.1)],
+  [5, makeSim("steady", -40, 3, 5.2)],
+  [6, makeSim("steady", -30, 6, 2.3)],
+  [7, makeSim("music", -11, 4, 0.4)],
+  [8, makeSim("speech", -22, 8, 3.6)],
 ]);
 
 function findStrip(id: number): StripState | undefined {
@@ -186,12 +192,18 @@ export const mockIpc: Ipc = {
   },
   setStripDevice: (stripId, hwKey) => {
     const s = findStrip(stripId);
-    if (s) s.hwKey = hwKey;
+    if (s) {
+      s.hwKey = hwKey;
+      s.online = true;
+    }
     return Promise.resolve();
   },
   setBusTarget: (bus, hwKey) => {
     const b = state.buses.find((x) => x.id === bus);
-    if (b) b.targetHwKey = hwKey;
+    if (b) {
+      b.targetHwKey = hwKey;
+      b.online = true;
+    }
     return Promise.resolve();
   },
   setDefaultOutput: (on) => {

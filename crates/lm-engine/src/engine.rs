@@ -197,12 +197,15 @@ impl Engine {
             });
             next_id += 1;
         }
-        let buses = vec![
+        let mut buses = vec![
             bus(BusId::A1, "Speakers", Some(default_sink.clone())),
-            bus(BusId::A2, "Headphones", Some(second_sink.unwrap_or(default_sink))),
+            bus(BusId::A2, "Headphones", second_sink),
             bus(BusId::B1, "Stream Mic", None),
             bus(BusId::B2, "Aux", None),
+            bus(BusId::B3, "VAIO 3", None),
         ];
+        // Potato layout: 5 hardware + 3 virtual strips, A1–A5 + B1–B3.
+        crate::persist::fill_potato_layout(&mut strips, &mut buses);
         self.app.strips = strips;
         self.app.buses = buses;
         self.app.profile_name = "Default".into();
@@ -263,7 +266,9 @@ impl Engine {
     fn load_strip_module(&mut self, strip: &StripState) {
         let args = match (&strip.kind, &strip.hw_key) {
             (StripKind::Hardware, Some(hw)) => hardware_strip_args(&strip.node_base(), &strip.label, hw),
-            _ => virtual_strip_args(&strip.node_base(), &strip.label, false),
+            // Unassigned hardware slot: nothing to capture until a device is picked.
+            (StripKind::Hardware, None) => return,
+            (StripKind::Virtual, _) => virtual_strip_args(&strip.node_base(), &strip.label, false),
         };
         match LoadedModule::load(&self.context, "libpipewire-module-filter-chain", &args) {
             Ok(m) => {
@@ -275,6 +280,9 @@ impl Engine {
     }
 
     fn load_bus_module(&mut self, b: &BusState) {
+        if b.id.is_hardware() && b.target_hw_key.is_none() {
+            return; // A bus with no output device assigned yet
+        }
         let args = bus_args(&b.node_base(), &b.label, b.target_hw_key.as_deref());
         match LoadedModule::load(&self.context, "libpipewire-module-filter-chain", &args) {
             Ok(m) => {
@@ -536,10 +544,11 @@ impl Engine {
             }
             EngineCommand::SetBusTarget { bus, hw_key } => {
                 if let Some(b) = self.app.buses.iter_mut().find(|b| b.id == bus) {
-                    if b.target_hw_key.is_none() {
+                    if !b.id.is_hardware() {
                         return; // B buses are virtual sources; no target to set
                     }
                     b.target_hw_key = Some(hw_key);
+                    b.online = true;
                 }
                 self.reload_bus(bus);
                 self.send_state();
@@ -620,8 +629,8 @@ fn bus(id: BusId, label: &str, target: Option<String>) -> BusState {
     BusState {
         id,
         label: label.into(),
+        online: !id.is_hardware() || target.is_some(),
         target_hw_key: target,
-        online: true,
         gain_db: 0.0,
         mute: false,
         limiter: LimiterParams::default(),

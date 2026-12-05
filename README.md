@@ -21,9 +21,11 @@ OBS, or any recorder can use.
 
   ![Dynamics panel](docs/screenshot-dyn.png)
 
-- **Output buses** — A1/A2 to hardware devices, B1/B2 as **virtual
+- **Potato-sized** — 5 hardware + 3 virtual input strips, 8 output buses
+- **Output buses** — A1–A5 to hardware devices, B1–B3 as **virtual
   microphones** (post-limiter) selectable in any app
-- **Routing matrix** — A1/A2/B1/B2 toggles per strip, applied as live
+- **Resizable window** — drag any edge or maximize; taller = longer faders
+- **Routing matrix** — A1–A5 / B1–B3 toggles per strip, applied as live
   PipeWire links; mute/solo; peak/RMS metering with clip latch at 30 fps
 - **Default-output takeover** — one click makes the System strip your
   default sink so *all* desktop audio flows through the mixer
