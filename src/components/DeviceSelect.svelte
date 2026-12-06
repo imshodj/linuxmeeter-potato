@@ -15,12 +15,12 @@
   let open = $state(false);
   let root: HTMLDivElement;
 
-  function onWindowPointerDown(e: PointerEvent) {
+  function onWindowPointerDown(e: PointerEvent | TouchEvent) {
     if (open && root && !root.contains(e.target as Node)) open = false;
   }
 </script>
 
-<svelte:window onpointerdown={onWindowPointerDown} />
+<svelte:window onpointerdown={onWindowPointerDown} ontouchstart={onWindowPointerDown} />
 
 <div class="wrap" bind:this={root}>
   <button
@@ -125,5 +125,12 @@
   }
   .item.selected {
     color: var(--accent);
+  }
+  :global([data-touch]) .dev {
+    height: 34px;
+  }
+  :global([data-touch]) .item {
+    padding: 12px 10px;
+    font-size: 13px;
   }
 </style>

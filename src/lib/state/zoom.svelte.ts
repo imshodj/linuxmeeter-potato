@@ -2,6 +2,7 @@
  *  faders/knobs stays exact). Either a fixed percentage or FIT, which scales
  *  the mixer to whatever size the window is. Persisted in localStorage. */
 import { IS_TAURI } from "../ipc";
+import { FRAME } from "../window";
 
 export const ZOOM_MIN = 0.5;
 export const ZOOM_MAX = 2;
@@ -77,7 +78,7 @@ class ZoomStore {
     const view = await viewportDip();
     // Capped at 150% so a maximized window on a big screen grows the mixer
     // without making it cartoonish.
-    const z = clamp(Math.min(1.5, view.w / natural.w, view.h / natural.h));
+    const z = clamp(Math.min(1.5, (view.w - 2 * FRAME) / natural.w, (view.h - FRAME) / natural.h));
     if (Math.abs(z - this.level) < 0.01) return;
     this.level = z;
     await this.apply();

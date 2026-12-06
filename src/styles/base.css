@@ -31,6 +31,11 @@ button {
   cursor: pointer;
 }
 
+/* Finger feedback: touches we handle never trigger :active. */
+button.pressed {
+  filter: brightness(1.5);
+}
+
 input {
   font-family: inherit;
   user-select: text;

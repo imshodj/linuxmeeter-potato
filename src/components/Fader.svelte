@@ -12,7 +12,7 @@
 
   /** Travel follows the rendered height so taller windows get longer throw. */
   let travel = $state(200);
-  let handleTop = $derived((1 - dbToPos(value)) * travel - 7);
+  let handleTop = $derived((1 - dbToPos(value)) * travel);
 
   function nudge(e: KeyboardEvent) {
     const step = e.shiftKey ? 0.1 : 0.5;
@@ -60,7 +60,7 @@
     pixels: () => travel,
     reset: () => dbToPos(0),
     wheelStep: 0.5 / 84,
-    jump: (e, el) => 1 - (e.clientY - el.getBoundingClientRect().top) / travel,
+    jump: (y, el) => 1 - (y - el.getBoundingClientRect().top) / travel,
     onStart: onstart,
     onEnd: onend,
   }}
@@ -94,6 +94,7 @@
     left: 0;
     width: 34px;
     height: 14px;
+    margin-top: -7px;
     background: var(--bg-3);
     border: 1px solid var(--border-1);
     border-radius: 2px;
@@ -115,5 +116,20 @@
   }
   .fader:global(.dragging) .handle {
     border-color: var(--accent);
+  }
+  :global([data-touch]) .fader,
+  :global([data-touch]) .handle {
+    width: 44px;
+  }
+  :global([data-touch]) .handle {
+    height: 32px;
+    margin-top: -16px;
+    border-radius: 4px;
+  }
+  /* Grab anywhere over the dB scale too, not just the fader column. */
+  :global([data-touch]) .fader::before {
+    content: "";
+    position: absolute;
+    inset: -8px -6px -8px -22px;
   }
 </style>

@@ -2,6 +2,7 @@
   import type { EqBand, StripState } from "../lib/types";
   import { mixer } from "../lib/state/mixer.svelte";
   import { ui } from "../lib/state/ui.svelte";
+  import { grip, type Grip } from "../lib/utils/grip";
   import { EQ_FMAX, EQ_FMIN, freqToX, responseCurve, xToFreq } from "../lib/utils/eq";
 
   interface Props {
@@ -17,7 +18,8 @@
 
   let canvas: HTMLCanvasElement;
   let selected = $state(0);
-  let dragging = $state(false);
+  /** Band held by each finger: several can be dragged at once. */
+  const held = new Map<number, number>();
 
   onMount(() => {
     // Untangle crossed bands from older sessions: keep kinds in place,
@@ -138,9 +140,9 @@
   });
 
   // ---- interaction ----
-  function bandAt(mx: number, my: number): number | null {
+  function bandAt(mx: number, my: number, radius = 14): number | null {
     let best: number | null = null;
-    let bestDist = 14;
+    let bestDist = radius;
     strip.eq.bands.slice(0, 4).forEach((b, i) => {
       const dx = freqToX(b.freqHz, W) - mx;
       const dy = yForDb(b.gainDb) - my;
@@ -153,45 +155,49 @@
     return best;
   }
 
-  function canvasPos(e: PointerEvent | WheelEvent): [number, number] {
+  function canvasPos(e: { clientX: number; clientY: number }): [number, number] {
     const r = canvas.getBoundingClientRect();
     return [((e.clientX - r.left) / r.width) * W, ((e.clientY - r.top) / r.height) * H];
   }
 
-  function onpointerdown(e: PointerEvent) {
-    if (e.button !== 0) return;
-    const [mx, my] = canvasPos(e);
-    const hit = bandAt(mx, my);
-    if (hit === null) return;
-    selected = hit;
-    dragging = true;
-    canvas.setPointerCapture(e.pointerId);
-  }
-  function onpointermove(e: PointerEvent) {
-    if (!dragging) return;
-    const [mx, my] = canvasPos(e);
+  const gripPos = (g: Grip) => canvasPos({ clientX: g.x, clientY: g.y });
+  const TOUCH_RADIUS = 30;
+
+  function moveBand(i: number, mx: number, my: number) {
     // Bands cannot cross: keep each band between its neighbors (small margin)
     // so LOW/PEAK/PEAK/HIGH always appear left-to-right in chip order.
     const bands = strip.eq.bands;
-    let lo = selected > 0 ? bands[selected - 1]!.freqHz * 1.1 : EQ_FMIN;
-    let hi = selected < 3 ? bands[selected + 1]!.freqHz / 1.1 : EQ_FMAX;
+    let lo = i > 0 ? bands[i - 1]!.freqHz * 1.1 : EQ_FMIN;
+    let hi = i < 3 ? bands[i + 1]!.freqHz / 1.1 : EQ_FMAX;
     lo = Math.max(EQ_FMIN, lo);
     hi = Math.max(lo, Math.min(EQ_FMAX, hi));
     const freqHz = Math.max(lo, Math.min(hi, xToFreq(mx, W)));
     const gainDb = Math.max(-DB_RANGE, Math.min(DB_RANGE, dbForY(my)));
-    setBand(selected, {
+    setBand(i, {
       freqHz: Math.round(freqHz),
       gainDb: Math.round(gainDb * 10) / 10,
     });
   }
-  function onpointerup() {
-    dragging = false;
-  }
-  function ondblclick(e: MouseEvent) {
-    const [mx, my] = canvasPos(e as unknown as PointerEvent);
-    const hit = bandAt(mx, my);
-    if (hit !== null) setBand(hit, { gainDb: 0 });
-  }
+  const drag = {
+    down(g: Grip) {
+      const hit = bandAt(...gripPos(g), g.touch ? TOUCH_RADIUS : undefined);
+      if (hit === null || [...held.values()].includes(hit)) return false;
+      selected = hit;
+      held.set(g.id, hit);
+      return true;
+    },
+    move(g: Grip) {
+      const i = held.get(g.id);
+      if (i !== undefined) moveBand(i, ...gripPos(g));
+    },
+    up(g: Grip) {
+      held.delete(g.id);
+    },
+    double(g: Grip) {
+      const hit = bandAt(...gripPos(g), g.touch ? TOUCH_RADIUS : undefined);
+      if (hit !== null) setBand(hit, { gainDb: 0 });
+    },
+  };
   function onwheel(e: WheelEvent) {
     e.preventDefault();
     const [mx, my] = canvasPos(e);
@@ -252,10 +258,7 @@
       bind:this={canvas}
       style:width="{W}px"
       style:height="{H}px"
-      {onpointerdown}
-      {onpointermove}
-      {onpointerup}
-      {ondblclick}
+      use:grip={drag}
       {onwheel}
       title="Drag dots: freq/gain · wheel: Q · double-click: reset band"
     ></canvas>
@@ -378,5 +381,13 @@
     font: 500 9px var(--mono);
     color: var(--text-1);
     white-space: nowrap;
+  }
+  :global([data-touch]) .enbtn {
+    height: 36px;
+    min-width: 56px;
+  }
+  :global([data-touch]) .closebtn {
+    width: 44px;
+    height: 36px;
   }
 </style>

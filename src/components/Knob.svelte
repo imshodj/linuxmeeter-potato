@@ -40,7 +40,10 @@
   const A0 = -135;
   const SWEEP = 270;
 
-  let hovering = $state(false);
+  let over = $state(false);
+  let held = $state(false);
+  /** Show the value instead of the label; a finger has no hover. */
+  let hovering = $derived(over || held);
   let t = $derived(Math.max(0, Math.min(1, toT(value))));
   let angle = $derived(A0 + SWEEP * t);
 
@@ -66,8 +69,8 @@
   aria-valuemin={min}
   aria-valuemax={max}
   aria-valuenow={Math.round(value * 10) / 10}
-  onpointerenter={() => (hovering = true)}
-  onpointerleave={() => (hovering = false)}
+  onpointerenter={(e) => (over = e.pointerType !== "touch")}
+  onpointerleave={() => (over = false)}
   onkeydown={(e) => {
     const step = e.shiftKey ? 0.002 : 0.02;
     if (e.key === "ArrowUp") onchange(fromT(Math.min(1, toT(value) + step)));
@@ -81,6 +84,8 @@
     pixels: () => 150,
     reset: () => toT(defaultValue),
     wheelStep: 0.025,
+    onStart: () => (held = true),
+    onEnd: () => (held = false),
   }}
 >
   <svg width="28" height="28" viewBox="0 0 28 28">
@@ -101,8 +106,6 @@
         e.stopPropagation();
         onenabledchange?.(!enabled);
       }}
-      onpointerdown={(e) => e.stopPropagation()}
-      ondblclick={(e) => e.stopPropagation()}
     >
       {hovering ? fmt(value) : label}
     </button>
@@ -146,5 +149,17 @@
   }
   .lblbtn.on.val {
     color: var(--text-1);
+  }
+  :global([data-touch]) .knob {
+    width: 40px;
+  }
+  :global([data-touch]) .knob svg {
+    width: 40px;
+    height: 40px;
+  }
+  :global([data-touch]) .lblbtn {
+    min-height: 26px;
+    min-width: 40px;
+    background: var(--bg-3);
   }
 </style>

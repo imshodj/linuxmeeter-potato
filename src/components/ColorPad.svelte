@@ -8,6 +8,7 @@
    */
   import type { StripState } from "../lib/types";
   import { mixer } from "../lib/state/mixer.svelte";
+  import { grip, type Grip } from "../lib/utils/grip";
 
   interface Props {
     strip: StripState;
@@ -20,7 +21,7 @@
   const B = { lowTilt: 4, mud: 5, presence: 6, highTilt: 7 } as const;
 
   let pad: HTMLDivElement;
-  let dragging = $state(false);
+  let owner: number | null = null;
 
   let x = $derived.by(() => {
     const low = strip.eq.bands[B.lowTilt]?.gainDb ?? 0;
@@ -46,28 +47,23 @@
     mixer.setEqParams(strip.id, { ...strip.eq, bands, enabled: true });
   }
 
-  function posFromEvent(e: PointerEvent): [number, number] {
+  function follow(g: Grip) {
     const r = pad.getBoundingClientRect();
-    return [((e.clientX - r.left) / r.width) * 2 - 1, -(((e.clientY - r.top) / r.height) * 2 - 1)];
+    setPad(((g.x - r.left) / r.width) * 2 - 1, -(((g.y - r.top) / r.height) * 2 - 1));
   }
-  function onpointerdown(e: PointerEvent) {
-    if (e.button !== 0) return;
-    dragging = true;
-    pad.setPointerCapture(e.pointerId);
-    const [nx, ny] = posFromEvent(e);
-    setPad(nx, ny);
-  }
-  function onpointermove(e: PointerEvent) {
-    if (!dragging) return;
-    const [nx, ny] = posFromEvent(e);
-    setPad(nx, ny);
-  }
-  function onpointerup() {
-    dragging = false;
-  }
-  function ondblclick() {
-    setPad(0, 0);
-  }
+  const drag = {
+    down(g: Grip) {
+      if (owner !== null) return false;
+      owner = g.id;
+      follow(g);
+      return true;
+    },
+    move: follow,
+    up: () => {
+      owner = null;
+    },
+    double: () => setPad(0, 0),
+  };
 </script>
 
 <div class="wrap">
@@ -75,10 +71,7 @@
   <div
     class="pad"
     bind:this={pad}
-    {onpointerdown}
-    {onpointermove}
-    {onpointerup}
-    {ondblclick}
+    use:grip={drag}
     title="Voice color — x: dark/bright · y: soft/present · double-click: neutral"
   >
     <div class="axis h"></div>
@@ -144,5 +137,12 @@
     font-size: 10px;
     letter-spacing: 0.04em;
     color: var(--text-2);
+  }
+  :global([data-touch]) .pad {
+    height: 72px;
+  }
+  :global([data-touch]) .dot {
+    width: 16px;
+    height: 16px;
   }
 </style>

@@ -172,4 +172,57 @@
     color: var(--accent);
     border-color: var(--accent);
   }
+  /* TOUCH: fader down the left, controls down the right, so a short screen
+     still gets long fader travel and finger-sized buttons. */
+  :global([data-touch]) .strip {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto auto;
+    gap: 8px;
+  }
+  :global([data-touch]) .strip > :global(.head),
+  :global([data-touch]) .strip > :global(.ms) {
+    grid-column: 1 / -1;
+  }
+  :global([data-touch]) .sep {
+    display: none;
+  }
+  :global([data-touch]) .mf {
+    grid-column: 1;
+    grid-row: 2 / 5;
+    padding: 16px 0;
+  }
+  :global([data-touch]) .strip > :global(.readout) {
+    grid-column: 1;
+    grid-row: 5;
+  }
+  :global([data-touch]) .knobs {
+    grid-column: 2;
+    grid-row: 2;
+    flex-wrap: wrap;
+    gap: 6px 0;
+    padding: 0;
+  }
+  :global([data-touch]) .panelbtns {
+    flex-direction: row;
+    width: 100%;
+    gap: 5px;
+    margin: 0;
+  }
+  :global([data-touch]) .pbtn {
+    flex: 1;
+    height: 36px;
+    font-size: 12px;
+  }
+  :global([data-touch]) .strip > :global(.wrap) {
+    grid-column: 2;
+    grid-row: 3;
+  }
+  :global([data-touch]) .strip > :global(.routes) {
+    grid-column: 2;
+    grid-row: 4 / 6;
+  }
+  :global([data-touch]) .strip > :global(.ms) {
+    grid-row: 6;
+  }
 </style>

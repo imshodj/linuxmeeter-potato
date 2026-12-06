@@ -104,4 +104,11 @@
     justify-content: center;
     gap: 8px;
   }
+  :global([data-touch]) .strip {
+    gap: 8px;
+  }
+  :global([data-touch]) .mf {
+    padding: 16px 0;
+    gap: 2px;
+  }
 </style>

@@ -54,4 +54,18 @@
     color: var(--accent);
     border-color: var(--accent);
   }
+  /* Two finger-wide columns that absorb the strip's spare height. */
+  :global([data-touch]) .routes {
+    grid-template-columns: repeat(2, 1fr);
+    grid-auto-rows: 1fr;
+    gap: 5px;
+  }
+  :global([data-touch]) .rbtn {
+    height: auto;
+    min-height: 34px;
+    font-size: 12px;
+  }
+  :global([data-touch]) .rbtn.virt:nth-child(6) {
+    grid-column: auto;
+  }
 </style>

@@ -23,9 +23,55 @@ export async function toggleMaximize(): Promise<void> {
   if (IS_TAURI) await (await win()).toggleMaximize();
 }
 
-/** Used once at startup to fit the window to the strips; the user can resize freely after. */
-export async function setContentSize(width: number, height: number): Promise<void> {
+export type ResizeDirection =
+  | "East" | "North" | "NorthEast" | "NorthWest"
+  | "South" | "SouthEast" | "SouthWest" | "West";
+
+/** Compositor-native resize from an edge or corner. */
+export async function startResize(dir: ResizeDirection): Promise<void> {
+  if (IS_TAURI) await (await win()).startResizeDragging(dir);
+}
+
+/** Frame around the mixer (screen px) kept clear for the resize handles. */
+export const FRAME = 6;
+
+const SIZE_KEY = "lm.winsize";
+
+function savedSize(): { w: number; h: number } | null {
+  try {
+    const s = JSON.parse(localStorage.getItem(SIZE_KEY) ?? "null");
+    return s && s.w > 0 && s.h > 0 ? { w: Number(s.w), h: Number(s.h) } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Once at startup: restore the size the user last left the window at, or
+ *  use `fallback` if there is none. Then remember every later resize. */
+export async function initWindowSize(fallback: { w: number; h: number } | null): Promise<void> {
   if (!IS_TAURI) return;
-  const { LogicalSize } = await import("@tauri-apps/api/dpi");
-  await (await win()).setSize(new LogicalSize(Math.round(width), Math.round(height)));
+  const size = savedSize() ?? fallback;
+  const w = await win();
+  if (size) {
+    const { LogicalSize } = await import("@tauri-apps/api/dpi");
+    await w.setSize(new LogicalSize(Math.round(size.w), Math.round(size.h)));
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  window.addEventListener("resize", () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => void saveSize(), 300);
+  });
+}
+
+async function saveSize(): Promise<void> {
+  const w = await win();
+  const [size, scale, maximized, visible] = await Promise.all([
+    w.innerSize(),
+    w.scaleFactor(),
+    w.isMaximized(),
+    w.isVisible(),
+  ]);
+  // Restoring from maximized should give back the user's own size.
+  if (maximized || !visible) return;
+  localStorage.setItem(SIZE_KEY, JSON.stringify({ w: size.width / scale, h: size.height / scale }));
 }

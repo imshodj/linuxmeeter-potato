@@ -43,3 +43,10 @@
   --mono: "JetBrains Mono", ui-monospace, monospace;
   --ui: "Inter Variable", Inter, system-ui, sans-serif;
 }
+
+/* TOUCH layout (src/lib/state/touch.svelte.ts). */
+:root[data-touch] {
+  --strip-w: 196px;
+  --bus-w: 100px;
+  --topbar-h: 48px;
+}

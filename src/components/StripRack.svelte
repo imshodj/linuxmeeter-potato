@@ -1,6 +1,7 @@
 <script lang="ts">
   import { mixer } from "../lib/state/mixer.svelte";
-  import { setContentSize } from "../lib/window";
+  import { FRAME, initWindowSize } from "../lib/window";
+  import { touch } from "../lib/state/touch.svelte";
   import { zoom } from "../lib/state/zoom.svelte";
   import InputStrip from "./InputStrip.svelte";
   import BusStrip from "./BusStrip.svelte";
@@ -10,7 +11,7 @@
 
   const WINDOW_H = 860;
   /** Topbar + rack padding + the groups' min-height: everything visible. */
-  const NATURAL_H = 40 + 32 + 560;
+  const naturalHeight = () => (touch.on ? 48 : 40) + 32 + 560;
   let rack: HTMLElement;
   let fitted = false;
 
@@ -19,29 +20,29 @@
     return groups.reduce((sum, g) => sum + g.offsetWidth, 0) + 16 * (groups.length + 1);
   }
 
-  // Tell FIT mode how big the mixer is whenever its population changes.
+  // Tell FIT mode how big the mixer is whenever its population or layout changes.
   $effect(() => {
+    void touch.on;
     void mixer.strips.length;
     void mixer.buses.length;
     if (!rack) return;
-    requestAnimationFrame(() => zoom.setNatural(contentWidth(), NATURAL_H));
+    requestAnimationFrame(() => zoom.setNatural(contentWidth(), naturalHeight()));
   });
 
-  // The window is resizable. Once, at startup, fit it to the strip content
-  // (clamped to the screen); after that the user's size wins and the rack
-  // scrolls if the window is smaller than the mixer.
+  // Once, at startup: restore the user's window size, or on first run fit the
+  // window to the strip content (clamped to the screen). The rack scrolls if
+  // the window is smaller than the mixer.
   $effect(() => {
     void mixer.strips.length;
     void mixer.buses.length;
     if (!rack || fitted || mixer.strips.length === 0) return;
     fitted = true;
-    // FIT mode scales to the window instead; keep the user's window size.
-    if (zoom.fit) return;
     requestAnimationFrame(() => {
       const z = zoom.level;
-      const width = Math.min(contentWidth() * z, window.screen.availWidth - 32);
-      const height = Math.min(WINDOW_H * z, window.screen.availHeight - 32);
-      void setContentSize(width, height);
+      const w = Math.min(contentWidth() * z + 2 * FRAME, window.screen.availWidth - 32);
+      const h = Math.min(WINDOW_H * z + FRAME, window.screen.availHeight - 32);
+      // FIT mode scales to the window instead of the other way round.
+      void initWindowSize(zoom.fit ? null : { w, h });
     });
   });
 </script>

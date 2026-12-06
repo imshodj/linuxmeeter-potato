@@ -2,6 +2,7 @@
   import type { StripState } from "../lib/types";
   import { mixer } from "../lib/state/mixer.svelte";
   import { ui } from "../lib/state/ui.svelte";
+  import { grip, type Grip } from "../lib/utils/grip";
   import Knob from "./Knob.svelte";
 
   interface Props {
@@ -117,7 +118,7 @@
     }
   });
 
-  function canvasPos(e: PointerEvent): [number, number] {
+  function canvasPos(e: { clientX: number; clientY: number }): [number, number] {
     const r = canvas.getBoundingClientRect();
     return [((e.clientX - r.left) / r.width) * CW, ((e.clientY - r.top) / r.height) * CH];
   }
@@ -128,39 +129,41 @@
   let dragMode: "knee" | "slope" = "knee";
   let grabOffset = { x: 0, y: 0 };
 
-  function hitTest(mx: number, my: number): "knee" | "slope" | null {
+  function hitTest(mx: number, my: number, radius = 14): "knee" | "slope" | null {
     const c = strip.comp;
     const kx = xFor(c.thresholdDb);
     const ky = yFor(Math.max(DB_MIN, Math.min(0, c.thresholdDb + c.makeupDb)));
-    if (Math.hypot(kx - mx, ky - my) < 14) return "knee";
+    if (Math.hypot(kx - mx, ky - my) < radius) return "knee";
     // Near the curve, right of the knee?
     if (mx > kx + 6) {
       const curveY = yFor(Math.max(DB_MIN, Math.min(0, transfer(xDb(mx)))));
-      if (Math.abs(curveY - my) < 14) return "slope";
+      if (Math.abs(curveY - my) < radius) return "slope";
     }
     return null;
   }
 
-  function onpointerdown(e: PointerEvent) {
-    if (e.button !== 0) return;
-    const [mx, my] = canvasPos(e);
-    const mode = hitTest(mx, my);
-    if (!mode) return;
+  let owner: number | null = null;
+
+  function down(g: Grip): boolean {
+    if (owner !== null) return false;
+    const [mx, my] = canvasPos({ clientX: g.x, clientY: g.y });
+    const mode = hitTest(mx, my, g.touch ? 26 : undefined);
+    if (!mode) return false;
     const c = strip.comp;
     dragMode = mode;
     grabOffset = {
       x: xFor(c.thresholdDb) - mx,
       y: yFor(Math.max(DB_MIN, Math.min(0, c.thresholdDb + c.makeupDb))) - my,
     };
+    owner = g.id;
     dragging = true;
-    canvas.setPointerCapture(e.pointerId);
+    return true;
   }
   function onpointermove(e: PointerEvent) {
-    const [mx, my] = canvasPos(e);
-    if (!dragging) {
-      hover = hitTest(mx, my);
-      return;
-    }
+    if (!dragging && e.pointerType !== "touch") hover = hitTest(...canvasPos(e));
+  }
+  function move(g: Grip) {
+    const [mx, my] = canvasPos({ clientX: g.x, clientY: g.y });
     const c = strip.comp;
     if (dragMode === "knee") {
       const thresholdDb = Math.round(Math.max(-60, Math.min(0, xDb(mx + grabOffset.x))));
@@ -175,13 +178,14 @@
       setComp({ ratio: Math.round(ratio * 10) / 10 });
     }
   }
-  function onpointerup() {
+  function up() {
+    owner = null;
     dragging = false;
   }
   function onpointerleave() {
     if (!dragging) hover = null;
   }
-  function ondblclick() {
+  function resetCurve() {
     setComp({ thresholdDb: -18, makeupDb: 0, ratio: 4 }, false);
   }
 
@@ -238,11 +242,9 @@
           bind:this={canvas}
           style:width="{CW}px"
           style:height="{CH}px"
-          {onpointerdown}
+          use:grip={{ down, move, up, double: resetCurve }}
           {onpointermove}
-          {onpointerup}
           {onpointerleave}
-          {ondblclick}
           style:cursor={hover === "knee" ? "move" : hover === "slope" ? "ns-resize" : "default"}
           title="Drag knee: threshold + makeup · drag slope: ratio · double-click: reset"
         ></canvas>
@@ -395,5 +397,13 @@
   }
   .gaterow {
     grid-template-columns: repeat(4, 1fr);
+  }
+  :global([data-touch]) .enbtn {
+    height: 36px;
+    min-width: 56px;
+  }
+  :global([data-touch]) .closebtn {
+    width: 44px;
+    height: 36px;
   }
 </style>

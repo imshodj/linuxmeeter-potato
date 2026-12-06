@@ -45,4 +45,8 @@
     color: #1a1002;
     border-color: var(--solo);
   }
+  :global([data-touch]) .msbtn {
+    height: 44px;
+    font-size: 14px;
+  }
 </style>

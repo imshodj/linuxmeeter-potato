@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { ipc } from "../lib/ipc";
   import { mixer } from "../lib/state/mixer.svelte";
+  import { touch } from "../lib/state/touch.svelte";
   import { zoom } from "../lib/state/zoom.svelte";
   import { startDragging, toggleMaximize } from "../lib/window";
   import WindowControls from "./WindowControls.svelte";
@@ -55,6 +56,15 @@
       onclick={toggleAutostart}
     >
       AUTOSTART
+    </button>
+    <button
+      class="toggle"
+      class:active={touch.on}
+      aria-pressed={touch.on}
+      title="Finger-sized layout for touchscreens"
+      onclick={() => touch.toggle()}
+    >
+      TOUCH
     </button>
   </div>
   <div class="zoom" title="UI scale (Ctrl + scroll, Ctrl +/−, Ctrl 0 resets)">
@@ -198,5 +208,20 @@
   .iconbtn:hover {
     background: var(--bg-4);
     color: var(--text-1);
+  }
+  :global([data-touch]) .chip,
+  :global([data-touch]) .toggle,
+  :global([data-touch]) .zbtn,
+  :global([data-touch]) .zval,
+  :global([data-touch]) .iconbtn {
+    height: 36px;
+  }
+  :global([data-touch]) .toggle {
+    padding: 0 12px;
+    font-size: 11px;
+  }
+  :global([data-touch]) .zbtn,
+  :global([data-touch]) .iconbtn {
+    width: 40px;
   }
 </style>
