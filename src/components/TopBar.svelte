@@ -16,6 +16,12 @@
     void ipc.setAutostart(autostart);
   }
 
+  let repairing = $state(false);
+  function repair() {
+    repairing = true; // the window closes and reopens, which resets this
+    ipc.repair().catch(() => (repairing = false));
+  }
+
   /** Drag only from non-interactive surface (buttons stop propagation naturally
    *  because we check the event target). A double-click toggles maximize —
    *  mousedown (not pointerdown) because only it carries the click count, and
@@ -65,6 +71,14 @@
       onclick={() => touch.toggle()}
     >
       TOUCH
+    </button>
+    <button
+      class="toggle repair"
+      disabled={repairing}
+      title="Faders or sound not working? Restarts the mixer and reconnects everything. Keeps your settings; sound drops for a few seconds."
+      onclick={repair}
+    >
+      {repairing ? "FIXING…" : "FIX AUDIO"}
     </button>
   </div>
   <div class="zoom" title="UI scale (Ctrl + scroll, Ctrl +/−, Ctrl 0 resets)">
@@ -162,6 +176,9 @@
     background: var(--accent-glow);
     color: var(--accent);
     border-color: var(--accent);
+  }
+  .toggle.repair {
+    color: var(--accent);
   }
   .zoom {
     display: flex;

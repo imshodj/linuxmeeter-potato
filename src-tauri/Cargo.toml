@@ -13,6 +13,9 @@ tauri = { version = "2", features = ["tray-icon", "image-png"] }
 lm-protocol = { path = "../crates/lm-protocol" }
 lm-engine = { path = "../crates/lm-engine" }
 pipewire = "0.10"
+# Same versions tauri uses; only for passing on the Wayland activation token.
+gtk = "0.18"
+gdkwayland-sys = "0.18"
 serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true

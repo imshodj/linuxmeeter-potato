@@ -59,8 +59,9 @@ struct Engine {
     bus_modules: HashMap<BusId, LoadedModule>,
     strip_taps: Vec<MeterTap>,
     bus_taps: Vec<MeterTap>,
-    /// Control-node name -> bound proxy (Props target for volume/mute/DSP).
-    nodes: HashMap<String, Node>,
+    /// Control-node name -> (global id, bound proxy), the Props target for
+    /// volume/mute/DSP. The id tells our node from another with its name.
+    nodes: HashMap<String, (u32, Node)>,
     /// Names we want to bind when they appear.
     wanted_controls: HashSet<String>,
     /// Keep metadata proxy + listener alive.
@@ -329,7 +330,10 @@ impl Engine {
     // ---- param application --------------------------------------------------
 
     fn set_props(&self, node_name: &str, bytes: &[u8]) {
-        let Some(node) = self.nodes.get(node_name) else { return };
+        let Some((_, node)) = self.nodes.get(node_name) else {
+            tracing::debug!("{node_name} is not bound; parameter change deferred");
+            return;
+        };
         if let Some(pod) = libspa::pod::Pod::from_bytes(bytes) {
             node.set_param(libspa::param::ParamType::Props, 0, pod);
         }
@@ -688,7 +692,7 @@ fn run(
                         if e.wanted_controls.contains(&name) && !e.nodes.contains_key(&name) {
                             if let Some(registry) = registry_weak.upgrade() {
                                 if let Ok(node) = registry.bind::<Node, _>(global) {
-                                    e.nodes.insert(name.clone(), node);
+                                    e.nodes.insert(name.clone(), (global.id, node));
                                     e.apply_all_for(&name);
                                 }
                             }
@@ -763,8 +767,12 @@ fn run(
                 }
                 if let Some(name) = removed_name {
                     // Drop stale proxies so the node re-binds if it reappears
-                    // (device replug, strip/bus module reload).
-                    e.nodes.remove(&name);
+                    // (device replug, strip/bus module reload). Only for the
+                    // node we bound: one that merely shares its name may go
+                    // away without taking our controls with it.
+                    if e.nodes.get(&name).is_some_and(|(bound, _)| *bound == id) {
+                        e.nodes.remove(&name);
+                    }
                     let mut changed = false;
                     for s in &mut e.app.strips {
                         if s.hw_key.as_deref() == Some(name.as_str()) {

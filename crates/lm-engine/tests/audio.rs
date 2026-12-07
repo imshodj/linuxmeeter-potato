@@ -21,7 +21,7 @@ use lm_engine::links::LinkManager;
 use lm_engine::meter::{MeterAccum, MeterTap};
 use lm_engine::params;
 use lm_engine::registry::{parse, GraphModel, PortDirection};
-use lm_protocol::{BusState, LimiterParams, StripKind, StripState};
+use lm_protocol::{BusState, EngineCommand, EngineEvent, LimiterParams, StripKind, StripState, Target};
 
 use pipewire::context::ContextRc;
 use pipewire::core::CoreRc;
@@ -593,4 +593,58 @@ fn gate_threshold_opens_and_closes_the_signal() {
         "gate made little difference: closed {closed:.1} dBFS vs open {open:.1} dBFS"
     );
     assert!(open > -20.0, "gate never reopened (peak {open} dBFS)");
+}
+
+/// `channelVolumes[0]` of every live node called `name`.
+fn live_volumes(name: &str) -> Vec<f64> {
+    let out = std::process::Command::new("pw-dump").output().expect("pw-dump").stdout;
+    let dump: serde_json::Value = serde_json::from_slice(&out).expect("pw-dump json");
+    dump.as_array()
+        .expect("array")
+        .iter()
+        .filter(|o| o["info"]["props"]["node.name"] == name)
+        .filter_map(|o| o["info"]["params"]["Props"][0]["channelVolumes"][0].as_f64())
+        .collect()
+}
+
+/// REGRESSION: control proxies were dropped by node *name*, so when a second
+/// mixer's identically named nodes went away, the surviving mixer lost its own
+/// controls: audio kept playing and every fader silently did nothing.
+#[test]
+#[ignore = "requires a PipeWire daemon; run with `make test-audio`"]
+fn faders_survive_a_same_named_node_disappearing() {
+    require_private_daemon();
+    let settle = || std::thread::sleep(Duration::from_millis(800));
+    let engine = lm_engine::engine::spawn();
+    let app = loop {
+        match engine.evt_rx.recv_timeout(Duration::from_secs(10)).expect("engine state") {
+            EngineEvent::State(s) => break s,
+            EngineEvent::Meters(_) => {}
+        }
+    };
+    let strip = app.strips.iter().find(|s| s.kind == StripKind::Virtual).expect("virtual strip");
+    let node = strip.control_node();
+    let set = |db: f32| {
+        let target = Target::Strip { strip: strip.id };
+        assert!(engine.cmd_tx.send(EngineCommand::SetGain { target, db }).is_ok());
+        settle();
+    };
+    settle();
+    set(-6.0);
+    let v = live_volumes(&node);
+    assert!(v.len() == 1 && (v[0] - 0.501).abs() < 0.01, "before: {v:?}");
+
+    let mut rig = Rig::new();
+    let args = virtual_strip_args(&strip.node_base(), "Other mixer", false);
+    rig.modules.push(LoadedModule::load(&rig.context, "libpipewire-module-filter-chain", &args).expect("module"));
+    rig.settle(800);
+    assert_eq!(live_volumes(&node).len(), 2, "duplicate should exist");
+    rig.modules.clear();
+    rig.settle(800);
+
+    set(-20.0);
+    let v = live_volumes(&node);
+    assert!(engine.cmd_tx.send(EngineCommand::Shutdown).is_ok());
+    settle();
+    assert!(v.len() == 1 && (v[0] - 0.1).abs() < 0.01, "fader is dead after the duplicate left: {v:?}");
 }

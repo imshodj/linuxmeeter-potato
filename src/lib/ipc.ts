@@ -23,6 +23,8 @@ export interface Ipc {
   setDefaultOutput(on: boolean): Promise<void>;
   getAutostart(): Promise<boolean>;
   setAutostart(on: boolean): Promise<void>;
+  /** Restart the mixer and rebuild all audio from the saved settings. */
+  repair(): Promise<void>;
   /** Subscribe to meter frames; returns unsubscribe. */
   onMeters(cb: (frame: MeterFrame) => void): () => void;
   /** Backend-initiated state changes (device hotplug, external volume change…). */
@@ -54,6 +56,7 @@ function tauriIpc(): Ipc {
     setDefaultOutput: (on) => invoke("set_default_output", { on }),
     getAutostart: () => invoke("get_autostart"),
     setAutostart: (on) => invoke("set_autostart", { on }),
+    repair: () => invoke("repair"),
     onMeters: (cb) => {
       const un = event.then((e) => e.listen<MeterFrame>("meters", (ev) => cb(ev.payload)));
       return () => void un.then((f) => f());

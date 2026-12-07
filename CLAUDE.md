@@ -219,6 +219,11 @@ plus on shutdown. `sanitize()` clears state that must not survive a restart (sol
 
 ## Conventions and gotchas
 
+- **One mixer per session** (`src-tauri/src/instance.rs`): a second launch asks the first
+  to show its window and exits before touching PipeWire. Two engines would publish the
+  same `lm.*` names, leaving apps on one and the visible faders on the other.
+- **FIX AUDIO** (`repair` in `main.rs`) saves, shuts the engine down and re-execs the
+  process in place, rebuilding everything from the saved profile.
 - **`mockup/index.html` is the living design spec**; `src/styles/tokens.css` is the
   ported single source of truth for color/layout. Accent is amber `#FFB020`. Use the
   tokens, don't hardcode colors.

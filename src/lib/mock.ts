@@ -215,6 +215,10 @@ export const mockIpc: Ipc = {
     mockAutostart = on;
     return Promise.resolve();
   },
+  repair: () => {
+    location.reload();
+    return Promise.resolve();
+  },
   onMeters: (cb) => {
     meterSubs.add(cb);
     startSim();

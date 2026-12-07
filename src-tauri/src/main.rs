@@ -1,5 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod instance;
+
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
@@ -85,12 +88,65 @@ fn set_default_output(data: tauri::State<AppData>, on: bool) -> Result<(), Strin
     send(&data, EngineCommand::SetDefaultOutput { on })
 }
 
+/// Set by [`repair`]; the exit handler then starts over instead of ending.
+static RESTART: AtomicBool = AtomicBool::new(false);
+
+/// Rebuild everything from the saved profile: virtual devices, links, volumes
+/// and the default output. A whole fresh process, because that also recovers
+/// from a lost PipeWire connection or a dead engine thread.
+#[tauri::command]
+fn repair(app: tauri::AppHandle) {
+    tracing::info!("repair requested; restarting the mixer");
+    RESTART.store(true, Ordering::SeqCst);
+    app.exit(0);
+}
+
+/// Replace this process in place. Same PID, so systemd still sees the app it
+/// started. No arguments: the user is looking at the window, so reopen it.
+fn restart_in_place() {
+    use std::os::unix::process::CommandExt;
+    let Ok(exe) = std::env::current_exe() else { return };
+    // After a package upgrade the kernel reports the old, unlinked file.
+    let exe = exe.to_string_lossy().trim_end_matches(" (deleted)").to_string();
+    let err = std::process::Command::new(exe).exec();
+    tracing::error!("restart failed: {err}");
+}
+
 /// Start/stop meter frames to follow window visibility. Each frame costs a
 /// script evaluation in the webview plus a canvas repaint per meter, so a
 /// mixer parked in the tray should not be paying for either.
 fn set_meters<R: tauri::Runtime, M: Manager<R>>(manager: &M, on: bool) {
     if let Some(data) = manager.try_state::<AppData>() {
         let _ = data.cmd_tx.send(EngineCommand::SetMetersEnabled { on });
+    }
+}
+
+fn show_main(app: &tauri::AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+        set_meters(app, true);
+    }
+}
+
+/// Hand GTK the launcher's activation token; its next `present` spends it.
+/// Without one, Wayland compositors may refuse to raise a visible window.
+/// Main thread only.
+fn use_activation_token(token: &str) {
+    use gtk::{gdk::prelude::DisplayExtManual, glib::ObjectType};
+    let Ok(token) = std::ffi::CString::new(token) else { return };
+    let Some(display) = gtk::gdk::Display::default() else { return };
+    if !display.backend().is_wayland() {
+        return;
+    }
+    // SAFETY: GTK is initialized, this is the main thread, and the backend
+    // check above guarantees a GdkWaylandDisplay. GDK copies the string.
+    unsafe {
+        gdk_wayland_sys::gdk_wayland_display_set_startup_notification_id(
+            display.as_ptr() as *mut _,
+            token.as_ptr(),
+        );
     }
 }
 
@@ -137,6 +193,24 @@ fn main() {
         )
         .init();
 
+    // Before the engine: a second one must never touch the audio graph.
+    let minimized = std::env::args().any(|a| a == "--minimized");
+    let request = instance::Request {
+        show: !minimized,
+        token: std::env::var("XDG_ACTIVATION_TOKEN").ok(),
+    };
+    let listener = match instance::acquire(&instance::session_name(), &request, Duration::from_secs(10)) {
+        Ok(instance::Instance::First(l)) => l,
+        Ok(instance::Instance::AlreadyRunning) => {
+            tracing::info!("already running; using the existing mixer");
+            return;
+        }
+        Err(e) => {
+            tracing::error!("cannot start: {e}");
+            std::process::exit(1);
+        }
+    };
+
     let engine = lm_engine::engine::spawn();
     let cmd_tx = engine.cmd_tx.clone();
     let state: Arc<RwLock<Option<AppState>>> = Arc::new(RwLock::new(None));
@@ -158,6 +232,7 @@ fn main() {
             set_default_output,
             get_autostart,
             set_autostart,
+            repair,
         ])
         .setup(move |app| {
             // Pump engine events into the webview.
@@ -192,24 +267,35 @@ fn main() {
                 .show_menu_on_left_click(true)
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "show" => {
-                        if let Some(w) = app.get_webview_window("main") {
-                            let _ = w.show();
-                            let _ = w.unminimize();
-                            let _ = w.set_focus();
-                            set_meters(app, true);
-                        }
+                        show_main(app);
                     }
                     "quit" => app.exit(0),
                     _ => {}
                 })
                 .build(app)?;
 
-            if std::env::args().any(|a| a == "--minimized") {
+            if minimized {
                 if let Some(w) = app.get_webview_window("main") {
                     let _ = w.hide();
                     set_meters(app, false);
                 }
             }
+
+            let handle = app.handle().clone();
+            instance::serve(listener, move |req, reply| {
+                let app = handle.clone();
+                // Reply from the main loop, so a quitting mixer never claims
+                // to have shown a window.
+                let _ = handle.run_on_main_thread(move || {
+                    if req.show {
+                        if let Some(t) = &req.token {
+                            use_activation_token(t);
+                        }
+                        show_main(&app);
+                    }
+                    reply.done();
+                });
+            })?;
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -228,6 +314,9 @@ fn main() {
                 // Graceful engine shutdown -> modules unload -> zero lm.* nodes left.
                 let _ = cmd_tx.send(EngineCommand::Shutdown);
                 std::thread::sleep(Duration::from_millis(200));
+                if RESTART.load(Ordering::SeqCst) {
+                    restart_in_place();
+                }
             }
         });
 }
