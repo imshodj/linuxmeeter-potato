@@ -1,10 +1,11 @@
-# Maintainer: Daniel Slapelis <dan@stacksloth.com>
+# Maintainer: imshodj <https://github.com/imshodj>
+# Contributor: Daniel Slapelis <dan@stacksloth.com>
 pkgname=linuxmeeter-git
 pkgver=r10
 pkgrel=1
-pkgdesc="VoiceMeeter-style virtual audio mixer for PipeWire (Tauri + Svelte)"
+pkgdesc="VoiceMeeter Potato-style virtual audio mixer for PipeWire (linuxmeeter fork)"
 arch=(x86_64)
-url="https://github.com/dslapelis/linuxmeeter"
+url="https://github.com/imshodj/linuxmeeter-potato"
 license=(GPL-3.0-or-later)
 depends=(
   pipewire
@@ -27,7 +28,7 @@ conflicts=(linuxmeeter)
 # builds libspa's C shim as GCC LTO bitcode, which rust's lld linker cannot read
 # (undefined symbol: spa_format_audio_raw_parse_libspa_rs).
 options=(!lto)
-source=("$pkgname::git+$url.git")
+source=("$pkgname::git+$url.git#branch=potato")
 sha256sums=('SKIP')
 
 pkgver() {

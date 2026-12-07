@@ -1,4 +1,9 @@
-# linuxmeeter
+# linuxmeeter-potato
+
+> A fork of [linuxmeeter](https://github.com/dslapelis/linuxmeeter) by Daniel
+> Slapelis, who built the original mixer and audio engine. This version grows it
+> to a VoiceMeeter Potato-sized layout. Not affiliated with VB-Audio or
+> VoiceMeeter.
 
 A VoiceMeeter-style virtual audio mixer for Linux, built natively on
 **PipeWire**. Route any app or microphone through gated, compressed, EQ'd
@@ -6,6 +11,21 @@ channel strips into hardware outputs and virtual microphones that Discord,
 OBS, or any recorder can use.
 
 ![linuxmeeter](docs/screenshot.png)
+
+## What this fork adds
+
+- 5 hardware + 3 virtual inputs, and 8 buses (A1–A5, B1–B3)
+- A window you can resize from any edge, UI zoom from 50–200%, and FIT
+- Multi-touch: move several faders, knobs and buttons at once, plus a TOUCH
+  layout with finger-sized controls
+- Opening the app again shows the running mixer instead of starting a second one
+- A FIX AUDIO button that restarts the mixer and reconnects everything, keeping
+  your settings
+
+The app, package and settings folder are still named `linuxmeeter`, so this
+replaces the original rather than installing beside it.
+
+Known gap: dragging the window by its title bar doesn't work with a finger.
 
 ## Features
 
@@ -46,13 +66,22 @@ OBS, or any recorder can use.
 
 ## Building
 
+Needs Rust, Node.js, pnpm and pkgconf.
+
 ```sh
+git clone https://github.com/imshodj/linuxmeeter-potato.git
+cd linuxmeeter-potato
 pnpm install
 pnpm tauri dev          # development (mixer runs against your live graph)
 pnpm tauri build --no-bundle   # release binary at target/release/linuxmeeter
 ```
 
-Arch users: see `packaging/PKGBUILD`.
+On Arch-based distros, build and install a package instead:
+
+```sh
+cd packaging
+makepkg -si
+```
 
 ## Development notes
 
