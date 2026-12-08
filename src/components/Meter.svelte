@@ -22,6 +22,7 @@
     red: "#FF453A",
     hold: "rgba(255,255,255,0.85)",
     clip: "#FF2E43",
+    ink: "255, 255, 255",
   };
 
   function readColors() {
@@ -33,6 +34,7 @@
       red: css.getPropertyValue("--meter-red").trim(),
       hold: css.getPropertyValue("--meter-peak").trim(),
       clip: css.getPropertyValue("--clip").trim(),
+      ink: css.getPropertyValue("--ink").trim(),
     };
   }
 
@@ -58,6 +60,11 @@
     resize();
     // UI zoom changes devicePixelRatio without changing the CSS size.
     window.addEventListener("lm-zoom", resize);
+    const recolor = () => {
+      readColors();
+      markDirty(key);
+    };
+    window.addEventListener("lm-theme", recolor);
     const ro = new ResizeObserver(resize);
     ro.observe(canvas);
 
@@ -79,7 +86,7 @@
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.fillStyle = colors.trough;
       ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = "rgba(255,255,255,0.06)";
+      ctx.fillStyle = `rgba(${colors.ink}, 0.06)`;
       for (const t of [-6, -18, -40]) ctx.fillRect(0, Math.round(yFor(t)), W, 1);
 
       for (let ch = 0; ch < 2; ch++) {
@@ -90,7 +97,7 @@
         if (segmented) {
           for (let y = H - 4; y >= barTop; y -= 4) {
             const segDb = -60 + (1 - (y + 3 - barTop) / barH) * 60;
-            ctx.fillStyle = rms >= segDb ? zoneColor(segDb) : "rgba(255,255,255,0.03)";
+            ctx.fillStyle = rms >= segDb ? zoneColor(segDb) : `rgba(${colors.ink}, 0.03)`;
             ctx.fillRect(x, y, 4, 3);
           }
         } else {
@@ -119,7 +126,7 @@
         }
       }
 
-      ctx.fillStyle = state.clip ? colors.clip : "rgba(255,255,255,0.05)";
+      ctx.fillStyle = state.clip ? colors.clip : `rgba(${colors.ink}, 0.05)`;
       ctx.fillRect(0, 0, W, CLIP_H);
     };
 
@@ -129,6 +136,7 @@
       io.disconnect();
       ro.disconnect();
       window.removeEventListener("lm-zoom", resize);
+      window.removeEventListener("lm-theme", recolor);
     };
   });
 

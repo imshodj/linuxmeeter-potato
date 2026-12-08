@@ -68,7 +68,7 @@
     ctx.fillRect(0, 0, W, H);
 
     // grid
-    ctx.strokeStyle = "rgba(255,255,255,0.05)";
+    ctx.strokeStyle = `rgba(${col("--ink")}, 0.05)`;
     ctx.lineWidth = 1;
     for (const f of GRID_FREQS) {
       const x = Math.round(freqToX(f, W)) + 0.5;
@@ -85,7 +85,7 @@
       ctx.stroke();
     }
     // 0 dB line
-    ctx.strokeStyle = "rgba(255,255,255,0.14)";
+    ctx.strokeStyle = `rgba(${col("--ink")}, 0.14)`;
     ctx.beginPath();
     ctx.moveTo(0, Math.round(yForDb(0)) + 0.5);
     ctx.lineTo(W, Math.round(yForDb(0)) + 0.5);
@@ -115,7 +115,7 @@
     ctx.lineTo(W, yForDb(0));
     ctx.lineTo(0, yForDb(0));
     ctx.closePath();
-    ctx.fillStyle = eq.enabled ? col("--accent-glow") : "rgba(255,255,255,0.03)";
+    ctx.fillStyle = eq.enabled ? col("--accent-glow") : `rgba(${col("--ink")}, 0.03)`;
     ctx.fill();
 
     // band handles

@@ -3,6 +3,7 @@
   import { ipc } from "../lib/ipc";
   import { mixer } from "../lib/state/mixer.svelte";
   import { touch } from "../lib/state/touch.svelte";
+  import { ui } from "../lib/state/ui.svelte";
   import { zoom } from "../lib/state/zoom.svelte";
   import { startDragging, toggleMaximize } from "../lib/window";
   import WindowControls from "./WindowControls.svelte";
@@ -95,15 +96,14 @@
       FIT
     </button>
   </div>
-  <button class="iconbtn" title="Settings">
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
-      <circle cx="8" cy="8" r="2.2" stroke="currentColor" stroke-width="1.25" />
-      <path
-        d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M12.6 3.4l-1.4 1.4M4.8 11.2l-1.4 1.4"
-        stroke="currentColor"
-        stroke-width="1.25"
-      />
-    </svg>
+  <button
+    class="toggle"
+    class:active={ui.themeOpen}
+    aria-pressed={ui.themeOpen}
+    title="Change the mixer's colors"
+    onclick={() => (ui.themeOpen = !ui.themeOpen)}
+  >
+    COLORS
   </button>
   <WindowControls />
 </header>
@@ -213,32 +213,17 @@
   .chip svg {
     color: var(--text-3);
   }
-  .iconbtn {
-    width: 28px;
-    height: 24px;
-    border-radius: 2px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--text-2);
-  }
-  .iconbtn:hover {
-    background: var(--bg-4);
-    color: var(--text-1);
-  }
   :global([data-touch]) .chip,
   :global([data-touch]) .toggle,
   :global([data-touch]) .zbtn,
-  :global([data-touch]) .zval,
-  :global([data-touch]) .iconbtn {
+  :global([data-touch]) .zval {
     height: 36px;
   }
   :global([data-touch]) .toggle {
     padding: 0 12px;
     font-size: 11px;
   }
-  :global([data-touch]) .zbtn,
-  :global([data-touch]) .iconbtn {
+  :global([data-touch]) .zbtn {
     width: 40px;
   }
 </style>

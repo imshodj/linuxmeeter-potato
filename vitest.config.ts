@@ -6,5 +6,7 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.test.ts"],
+    // Otherwise CSS imports are blanked, even ?raw ones.
+    css: true,
   },
 });

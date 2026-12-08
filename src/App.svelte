@@ -11,6 +11,7 @@
   import StripRack from "./components/StripRack.svelte";
   import EqPanel from "./components/EqPanel.svelte";
   import DynPanel from "./components/DynPanel.svelte";
+  import ThemePanel from "./components/ThemePanel.svelte";
 
   onMount(() => {
     touch.init();
@@ -31,6 +32,9 @@
     <main class="loading">connecting…</main>
   {/if}
 </div>
+{#if ui.themeOpen}
+  <ThemePanel />
+{/if}
 {#if eqStrip}
   <EqPanel strip={eqStrip} />
 {/if}

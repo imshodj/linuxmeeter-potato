@@ -53,7 +53,7 @@
     ctx.fillRect(0, 0, CW, CH);
 
     // grid every 12 dB + unity diagonal
-    ctx.strokeStyle = "rgba(255,255,255,0.05)";
+    ctx.strokeStyle = `rgba(${col("--ink")}, 0.05)`;
     ctx.lineWidth = 1;
     for (let db = -48; db < 0; db += 12) {
       const x = Math.round(xFor(db)) + 0.5;
@@ -65,7 +65,7 @@
       ctx.lineTo(CW, y);
       ctx.stroke();
     }
-    ctx.strokeStyle = "rgba(255,255,255,0.12)";
+    ctx.strokeStyle = `rgba(${col("--ink")}, 0.12)`;
     ctx.setLineDash([3, 3]);
     ctx.beginPath();
     ctx.moveTo(xFor(DB_MIN), yFor(DB_MIN));

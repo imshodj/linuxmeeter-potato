@@ -37,12 +37,12 @@
   }
   .msbtn.m.active {
     background: var(--mute);
-    color: #1a0506;
+    color: var(--on-mute);
     border-color: var(--mute);
   }
   .msbtn.s.active {
     background: var(--solo);
-    color: #1a1002;
+    color: var(--on-solo);
     border-color: var(--solo);
   }
   :global([data-touch]) .msbtn {

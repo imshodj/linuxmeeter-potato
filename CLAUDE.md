@@ -226,7 +226,10 @@ plus on shutdown. `sanitize()` clears state that must not survive a restart (sol
   process in place, rebuilding everything from the saved profile.
 - **`mockup/index.html` is the living design spec**; `src/styles/tokens.css` is the
   ported single source of truth for color/layout. Accent is amber `#FFB020`. Use the
-  tokens, don't hardcode colors.
+  tokens, don't hardcode colors: the COLORS panel overrides them at runtime
+  (`theme.svelte.ts`, derived shades in `utils/color.ts`). Overlays use
+  `rgba(var(--ink), a)` so they flip on light themes, and a canvas that stays visible
+  while colors change must re-read them on the `lm-theme` event, as `Meter.svelte` does.
 - The window is **resizable** (Tauri's own undecorated-resize handling on Linux).
   `StripRack.svelte` fits it to the strips once at startup, clamped to the screen; after
   that the rack scrolls when smaller and centers when larger. Extra height becomes
