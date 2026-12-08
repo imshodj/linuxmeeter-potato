@@ -21,6 +21,30 @@ pub struct Profile {
     pub buses: Vec<BusState>,
 }
 
+impl Profile {
+    /// Bring whatever was on disk up to what the engine expects.
+    pub fn normalize(&mut self) {
+        sanitize(self);
+        fill_potato_layout(&mut self.strips, &mut self.buses);
+    }
+}
+
+/// Whether two mixers have the same strips and buses, whatever their settings.
+/// Labels count: they are baked into the PipeWire nodes when those are created.
+pub fn same_layout(a: (&[StripState], &[BusState]), b: (&[StripState], &[BusState])) -> bool {
+    let strips = |s: &[StripState]| {
+        let mut v: Vec<_> = s.iter().map(|s| (s.id, s.kind == StripKind::Virtual, s.label.clone())).collect();
+        v.sort();
+        v
+    };
+    let buses = |b: &[BusState]| {
+        let mut v: Vec<_> = b.iter().map(|b| (b.id, b.label.clone())).collect();
+        v.sort();
+        v
+    };
+    strips(a.0) == strips(b.0) && buses(a.1) == buses(b.1)
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
     pub last_profile: String,
@@ -57,8 +81,7 @@ pub fn load_profile(name: &str) -> Option<Profile> {
     let text = fs::read_to_string(&path).ok()?;
     match toml::from_str::<Profile>(&text) {
         Ok(mut p) => {
-            sanitize(&mut p);
-            fill_potato_layout(&mut p.strips, &mut p.buses);
+            p.normalize();
             tracing::info!("loaded profile {name} ({})", path.display());
             Some(p)
         }
@@ -84,7 +107,7 @@ fn sanitize(p: &mut Profile) {
         s.online = s.kind == StripKind::Virtual;
         // Migrate pre-color-pad profiles (4 bands) to 8 bands.
         while s.eq.bands.len() < 8 {
-            let i = s.eq.bands.len() - 4;
+            let i = s.eq.bands.len().saturating_sub(4);
             s.eq.bands.push(lm_protocol::EqParams::color_defaults()[i.min(3)]);
         }
     }
@@ -158,7 +181,7 @@ fn blank_strip(id: u32, kind: StripKind, label: &str) -> StripState {
     }
 }
 
-fn atomic_write(path: &std::path::Path, contents: &str) -> io::Result<()> {
+pub(crate) fn atomic_write(path: &std::path::Path, contents: &str) -> io::Result<()> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
     }

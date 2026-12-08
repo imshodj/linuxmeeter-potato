@@ -411,12 +411,11 @@ impl Engine {
                     self.set_props(&s.control_node(), &params::eq_params(&s.eq));
                 }
             }
-            Target::Bus { bus } if !bus.is_hardware() => {
+            Target::Bus { bus } => {
                 if let Some(b) = self.app.buses.iter().find(|b| b.id == bus) {
                     self.set_props(&b.in_node(), &params::eq_params(&b.eq));
                 }
             }
-            Target::Bus { .. } => {}
         }
     }
 
@@ -581,8 +580,80 @@ impl Engine {
                 }
                 self.meters_on = on;
             }
+            EngineCommand::Snapshot(reply) => {
+                if self.built {
+                    let _ = reply.send(self.app.clone());
+                }
+            }
+            EngineCommand::Restore { strips, buses, take_default_output } => {
+                self.restore(strips, buses, take_default_output);
+            }
             EngineCommand::Shutdown => unreachable!("handled by caller"),
         }
+    }
+
+    /// Modules are only reloaded where the device differs, so apps recording
+    /// from a virtual mic or playing into a strip keep their connection.
+    fn restore(&mut self, strips: Vec<StripState>, buses: Vec<BusState>, take_default_output: bool) {
+        if !self.built {
+            return;
+        }
+        if !crate::persist::same_layout((&self.app.strips, &self.app.buses), (&strips, &buses)) {
+            // Shutdown saves this, and the next start builds from it.
+            self.app.strips = strips;
+            self.app.buses = buses;
+            self.app.take_default_output = take_default_output;
+            self.save_now();
+            return;
+        }
+
+        let mut moved_strips = Vec::new();
+        let mut moved_buses = Vec::new();
+        // In place, because the meter taps follow the existing order.
+        for mut new in strips {
+            let Some(old) = self.app.strips.iter_mut().find(|s| s.id == new.id) else { continue };
+            if new.kind == StripKind::Hardware {
+                new.online = new.hw_key.as_deref().is_some_and(|k| self.model.node_by_name(k).is_some());
+                if new.hw_key != old.hw_key {
+                    moved_strips.push(new.id);
+                }
+            }
+            *old = new;
+        }
+        for new in buses {
+            let Some(old) = self.app.buses.iter_mut().find(|b| b.id == new.id) else { continue };
+            if new.target_hw_key != old.target_hw_key {
+                moved_buses.push(new.id);
+            }
+            *old = new;
+        }
+        for s in &self.app.strips {
+            for b in &self.app.buses {
+                let on = s.routes.get(&b.id).copied().unwrap_or(false);
+                self.links.set_route(&s.out_node(), &b.in_node(), on);
+            }
+        }
+        // Settings first: nothing may be heard through a new route or device
+        // at the old volume or unmuted.
+        let controls: Vec<String> = (self.app.strips.iter().map(|s| s.control_node()))
+            .chain(self.app.buses.iter().map(|b| b.in_node()))
+            .collect();
+        for node in controls {
+            self.apply_all_for(&node);
+        }
+        for id in moved_strips {
+            self.reload_strip(id);
+        }
+        for id in moved_buses {
+            self.reload_bus(id);
+        }
+        self.reconcile();
+        if take_default_output != self.app.take_default_output {
+            self.apply_default_output(take_default_output);
+        }
+        self.send_state();
+        self.save_now();
+        tracing::info!("settings restored");
     }
 
     fn apply_default_output(&mut self, on: bool) {

@@ -17,7 +17,7 @@ class StripIdSet {
   init(): void {
     try {
       const saved = JSON.parse(localStorage.getItem(this.#key) ?? "null");
-      if (Array.isArray(saved)) this.ids = saved.filter((id) => Number.isInteger(id));
+      this.ids = Array.isArray(saved) ? saved.filter((id) => Number.isInteger(id)) : [];
     } catch {
       /* ignore bad storage */
     }

@@ -1,6 +1,6 @@
 //! M3 spike: full VoiceMeeter topology headless.
 //!
-//!   apps -> [lm.strip.v1: gate->comp->eq] -> routing matrix -> [lm.bus.a1: limiter] -> hw sink
+//!   apps -> [lm.strip.v1: gate->comp->eq] -> routing matrix -> [lm.bus.a1: eq->limiter] -> hw sink
 //!                                                          \-> [lm.bus.b1: eq->limiter] -> virtual mic
 //!
 //! Run `cargo run --example graph`, then:

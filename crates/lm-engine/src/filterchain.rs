@@ -162,8 +162,8 @@ pub fn hardware_strip_args(strip_name: &str, label: &str, hw_target: &str) -> St
 ///
 /// `hw_target` = Some(node.name of a hardware sink) makes an A-bus whose
 /// output plays to that device; None makes a B-bus that appears as a
-/// microphone (`media.class = Audio/Source`) for Discord/OBS/etc. B-buses also
-/// get an EQ, ahead of the limiter so a boost cannot clip the microphone.
+/// microphone (`media.class = Audio/Source`) for Discord/OBS/etc. Both
+/// run EQ → limiter, in that order so a boost cannot clip the output.
 pub fn bus_args(bus_name: &str, label: &str, hw_target: Option<&str>) -> String {
     let playback_props = match hw_target {
         Some(target) => json!({
@@ -183,15 +183,10 @@ pub fn bus_args(bus_name: &str, label: &str, hw_target: Option<&str>) -> String 
             "state.restore-props": false,
         }),
     };
-    let graph = match hw_target {
-        Some(_) => json!({
-            "nodes": [
-                { "type": "lv2", "name": "lim", "plugin": LV2_LIMITER },
-            ],
-            "inputs":  [ "lim:in_l", "lim:in_r" ],
-            "outputs": [ "lim:out_l", "lim:out_r" ],
-        }),
-        None => json!({
+    json!({
+        "node.description": label,
+        "media.name": label,
+        "filter.graph": {
             "nodes": [
                 { "type": "lv2", "name": "eq",  "plugin": LV2_EQ },
                 { "type": "lv2", "name": "lim", "plugin": LV2_LIMITER },
@@ -202,12 +197,7 @@ pub fn bus_args(bus_name: &str, label: &str, hw_target: Option<&str>) -> String 
             ],
             "inputs":  [ "eq:in_l", "eq:in_r" ],
             "outputs": [ "lim:out_l", "lim:out_r" ],
-        }),
-    };
-    json!({
-        "node.description": label,
-        "media.name": label,
-        "filter.graph": graph,
+        },
         "capture.props": {
             "node.name": format!("{bus_name}.in"),
             "node.description": format!("{label} (in)"),
@@ -350,20 +340,14 @@ mod tests {
     }
 
     #[test]
-    fn a_bus_dsp_is_a_limiter() {
-        let v = parse(&bus_args("lm.bus.a1", "Speakers", Some("alsa_output.hdmi")));
-        assert_eq!(v["filter.graph"]["nodes"].as_array().map(Vec::len), Some(1));
-        assert_eq!(v["filter.graph"]["nodes"][0]["name"], "lim");
-        assert_eq!(v["filter.graph"]["inputs"][0], "lim:in_l");
-    }
-
-    #[test]
-    fn b_bus_dsp_is_eq_then_limiter() {
-        let v = parse(&bus_args("lm.bus.b1", "Stream Mic", None));
-        let g = &v["filter.graph"];
-        assert_eq!((&g["nodes"][0]["name"], &g["nodes"][1]["name"]), (&json!("eq"), &json!("lim")));
-        assert_eq!(g["inputs"][0], "eq:in_l");
-        assert_eq!(g["outputs"][0], "lim:out_l", "the limiter must have the last word");
+    fn bus_dsp_is_eq_then_limiter() {
+        for target in [Some("alsa_output.hdmi"), None] {
+            let v = parse(&bus_args("lm.bus.x", "Bus", target));
+            let g = &v["filter.graph"];
+            assert_eq!((&g["nodes"][0]["name"], &g["nodes"][1]["name"]), (&json!("eq"), &json!("lim")));
+            assert_eq!(g["inputs"][0], "eq:in_l");
+            assert_eq!(g["outputs"][0], "lim:out_l", "the limiter must have the last word");
+        }
     }
 
     #[test]

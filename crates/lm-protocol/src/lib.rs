@@ -204,7 +204,6 @@ pub struct BusState {
     pub gain_db: f32,
     pub mute: bool,
     pub limiter: LimiterParams,
-    /// Only B buses have an EQ in their chain; A buses carry it unused.
     /// `default` so profiles written before it existed still load.
     #[serde(default)]
     pub eq: EqParams,
@@ -278,7 +277,6 @@ pub enum EngineCommand {
     SetRoute { strip: StripId, bus: BusId, on: bool },
     SetGateParams { strip: StripId, params: GateParams },
     SetCompParams { strip: StripId, params: CompParams },
-    /// Strips and B buses; ignored for A buses, which have no EQ.
     SetEqParams { target: Target, params: EqParams },
     SetLimiterParams { bus: BusId, params: LimiterParams },
     /// Point a hardware strip at a different capture device (module reload).
@@ -293,6 +291,13 @@ pub enum EngineCommand {
     /// in the webview, so a mixer sitting in the tray stops paying for meters
     /// nobody can see. Audio is unaffected either way.
     SetMetersEnabled { on: bool },
+    /// Reply with the mixer as it is right now. `State` events lag behind it:
+    /// gain and DSP changes do not send one. No reply until the graph is built.
+    #[serde(skip)]
+    Snapshot(std::sync::mpsc::Sender<AppState>),
+    /// Become this mixer, without interrupting anything that stays the same.
+    /// With different strips or buses it only takes effect after a restart.
+    Restore { strips: Vec<StripState>, buses: Vec<BusState>, take_default_output: bool },
     Shutdown,
 }
 

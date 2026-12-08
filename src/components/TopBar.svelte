@@ -98,12 +98,21 @@
   </div>
   <button
     class="toggle"
-    class:active={ui.themeOpen}
-    aria-pressed={ui.themeOpen}
+    class:active={ui.side === "colors"}
+    aria-pressed={ui.side === "colors"}
     title="Change the mixer's colors"
-    onclick={() => (ui.themeOpen = !ui.themeOpen)}
+    onclick={() => (ui.side = ui.side === "colors" ? null : "colors")}
   >
     COLORS
+  </button>
+  <button
+    class="toggle"
+    class:active={ui.side === "backup"}
+    aria-pressed={ui.side === "backup"}
+    title="Save and restore all your settings"
+    onclick={() => (ui.side = ui.side === "backup" ? null : "backup")}
+  >
+    BACKUP
   </button>
   <WindowControls />
 </header>

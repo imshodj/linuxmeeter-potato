@@ -19,7 +19,10 @@ OBS, or any recorder can use.
 - Multi-touch: move several faders, knobs and buttons at once, plus a TOUCH
   layout with finger-sized controls
 - Inputs that collapse to a slim bar, one at a time or all the unused ones at once
-- EQ on each virtual output (B1–B3), ahead of its limiter
+- EQ on every output (A1–A5, B1–B3), ahead of its limiter
+- A BACKUP panel: save all your settings under a name and restore them live,
+  without dropping calls or recordings. Each backup is one file in
+  `~/.config/linuxmeeter/backups/`, so it can be copied to another computer
 - The voice color pad tucks away behind each input's XY button
 - A COLORS panel: six presets, or pick your own accent, background, text, meter,
   mute and solo colors, previewed live and remembered
@@ -48,7 +51,7 @@ Known gap: dragging the window by its title bar doesn't work with a finger.
 
 - **Potato-sized** — 5 hardware + 3 virtual input strips, 8 output buses
 - **Output buses** — A1–A5 to hardware devices, B1–B3 as **virtual
-  microphones** (EQ, then limiter) selectable in any app
+  microphones** selectable in any app, each with its own EQ and limiter
 - **Resizable window + UI scale** — drag any edge or maximize; zoom 50–200%
   (Ctrl+scroll) or FIT to scale the whole mixer to the window
 - **Routing matrix** — A1–A5 / B1–B3 toggles per strip, applied as live

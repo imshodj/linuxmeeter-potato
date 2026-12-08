@@ -6,8 +6,8 @@ class UiStore {
   eqTarget = $state.raw<Target | null>(null);
   /** Strip id whose Dynamics (gate/comp) panel is open, or null. */
   dynStrip = $state<number | null>(null);
-  /** Colors panel. */
-  themeOpen = $state(false);
+  /** Panel docked under the top bar. */
+  side = $state<"colors" | "backup" | null>(null);
 }
 
 export const ui = new UiStore();

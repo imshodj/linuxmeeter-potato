@@ -18,17 +18,21 @@ class ZoomStore {
   level = $state(1);
   fit = $state(false);
 
-  init(): void {
+  /** Take up the stored setting: at startup, and after restoring a backup. */
+  load(): void {
     try {
       const saved = JSON.parse(localStorage.getItem(KEY) ?? "null");
-      if (saved) {
-        this.level = clamp(Number(saved.level) || 1);
-        this.fit = !!saved.fit;
-      }
+      this.level = clamp(Number(saved?.level) || 1);
+      this.fit = !!saved?.fit;
     } catch {
       /* ignore bad storage */
     }
+    // In FIT mode the rack's next setNatural refits.
     void this.apply();
+  }
+
+  init(): void {
+    this.load();
     window.addEventListener("resize", () => {
       if (this.fit) void this.refit();
     });

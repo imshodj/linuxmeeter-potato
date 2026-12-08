@@ -210,8 +210,7 @@ Eight EQ bands per strip, split by owner: **bands 0–3** are the user-facing EQ
 3 kHz / 3.5 kHz, `EqParams::color_defaults`). The two never touch each other's indices.
 `persist::sanitize` migrates older 4-band profiles up to 8.
 
-B buses carry the same `EqParams` (EQ → limiter; `bus_args` with no hardware target) with
-bands 4–7 left flat. A buses have the field but no EQ plugin, so `apply_eq` skips them.
+Buses carry the same `EqParams` (EQ → limiter) with bands 4–7 left flat.
 
 ### Persistence
 
@@ -219,6 +218,16 @@ TOML under `~/.config/linuxmeeter/`: `config.toml` (last profile) and
 `profiles/<name>.toml`, written atomically. Saves are debounced on a 5 s engine timer
 plus on shutdown. `sanitize()` clears state that must not survive a restart (solo,
 `online`).
+
+### Backups
+
+`lm_engine::backup`: one TOML per backup under `backups/`, holding the `Profile` plus the
+frontend's localStorage preferences (`src/lib/state/prefs.ts` lists the keys; add new ones
+there). Saving asks the engine for a `Snapshot`, because `State` events lag behind gain and
+DSP changes. `Engine::restore` applies in place and reloads only modules whose device
+changed: replacing a B bus's node makes WirePlumber move a running call's mic to the raw
+hardware, bypassing the mixer and its mutes. A backup with different strips or buses falls
+back to a restart. Every restore first saves "Before last restore".
 
 ## Conventions and gotchas
 

@@ -12,6 +12,7 @@
   import StripRack from "./components/StripRack.svelte";
   import EqPanel from "./components/EqPanel.svelte";
   import DynPanel from "./components/DynPanel.svelte";
+  import BackupPanel from "./components/BackupPanel.svelte";
   import ThemePanel from "./components/ThemePanel.svelte";
 
   onMount(() => {
@@ -35,8 +36,10 @@
     <main class="loading">connecting…</main>
   {/if}
 </div>
-{#if ui.themeOpen}
+{#if ui.side === "colors"}
   <ThemePanel />
+{:else if ui.side === "backup"}
+  <BackupPanel />
 {/if}
 {#if eqOwner && ui.eqTarget}
   <EqPanel target={ui.eqTarget} owner={eqOwner} />

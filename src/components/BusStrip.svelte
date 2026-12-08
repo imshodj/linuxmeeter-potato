@@ -66,14 +66,12 @@
       onchange={(v) => mixer.setLimiterParams(bus.id, { ...bus.limiter, thresholdDb: v, enabled: true })}
       onenabledchange={(on) => mixer.setLimiterParams(bus.id, { ...bus.limiter, enabled: on })}
     />
-    {#if isVirtual}
-      <PanelButton
-        label="EQ"
-        title="Open equalizer"
-        active={bus.eq.enabled}
-        onclick={() => (ui.eqTarget = { bus: bus.id })}
-      />
-    {/if}
+    <PanelButton
+      label="EQ"
+      title="Open equalizer"
+      active={bus.eq.enabled}
+      onclick={() => (ui.eqTarget = { bus: bus.id })}
+    />
   </div>
 
   <MuteSoloButtons mute={bus.mute} onmute={(on) => mixer.setMute({ bus: bus.id }, on)} />

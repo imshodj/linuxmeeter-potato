@@ -8,6 +8,14 @@ import { mockIpc } from "./mock";
 
 export type Target = { strip: number } | { bus: BusId };
 
+export interface BackupInfo {
+  name: string;
+  savedMs: number;
+}
+
+/** Display preferences, carried inside a backup (see state/prefs.ts). */
+export type UiPrefs = Record<string, string>;
+
 export interface Ipc {
   getState(): Promise<AppState>;
   setGain(target: Target, db: number): Promise<void>;
@@ -16,7 +24,6 @@ export interface Ipc {
   setRoute(stripId: number, bus: BusId, on: boolean): Promise<void>;
   setGateParams(stripId: number, params: GateParams): Promise<void>;
   setCompParams(stripId: number, params: CompParams): Promise<void>;
-  /** Strips and B buses. */
   setEqParams(target: Target, params: EqParams): Promise<void>;
   setLimiterParams(bus: BusId, params: LimiterParams): Promise<void>;
   setStripDevice(stripId: number, hwKey: string): Promise<void>;
@@ -26,6 +33,15 @@ export interface Ipc {
   setAutostart(on: boolean): Promise<void>;
   /** Restart the mixer and rebuild all audio from the saved settings. */
   repair(): Promise<void>;
+  /** Newest first. */
+  listBackups(): Promise<BackupInfo[]>;
+  saveBackup(name: string, ui: UiPrefs): Promise<void>;
+  /** Applies the mixer settings and returns the display preferences for the
+   *  caller to apply. `ui` is the current ones, for the automatic undo copy.
+   *  `needsRestart`: the backup has other strips or buses; finish with repair(). */
+  restoreBackup(name: string, ui: UiPrefs): Promise<{ ui: UiPrefs; needsRestart: boolean }>;
+  deleteBackup(name: string): Promise<void>;
+  openBackupFolder(): Promise<void>;
   /** Subscribe to meter frames; returns unsubscribe. */
   onMeters(cb: (frame: MeterFrame) => void): () => void;
   /** Backend-initiated state changes (device hotplug, external volume change…). */
@@ -58,6 +74,11 @@ function tauriIpc(): Ipc {
     getAutostart: () => invoke("get_autostart"),
     setAutostart: (on) => invoke("set_autostart", { on }),
     repair: () => invoke("repair"),
+    listBackups: () => invoke("list_backups"),
+    saveBackup: (name, ui) => invoke("save_backup", { name, ui }),
+    restoreBackup: (name, ui) => invoke("restore_backup", { name, ui }),
+    deleteBackup: (name) => invoke("delete_backup", { name }),
+    openBackupFolder: () => invoke("open_backup_folder"),
     onMeters: (cb) => {
       const un = event.then((e) => e.listen<MeterFrame>("meters", (ev) => cb(ev.payload)));
       return () => void un.then((f) => f());

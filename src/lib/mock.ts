@@ -5,7 +5,7 @@
  * design iteration feels like the real app.
  */
 import { BUS_IDS, type AppState, type BusId, type BusState, type MeterFrame, type StripState } from "./types";
-import type { Ipc, Target } from "./ipc";
+import type { Ipc, Target, UiPrefs } from "./ipc";
 import { powerSum } from "./utils/db";
 
 type SimKind = "speech" | "music" | "steady";
@@ -107,6 +107,9 @@ function findStrip(id: number): StripState | undefined {
 }
 
 let mockAutostart = false;
+
+const UNDO = "Before last restore";
+const backups = new Map<string, { savedMs: number; ui: UiPrefs; state: AppState }>();
 
 const meterSubs = new Set<(f: MeterFrame) => void>();
 const stateSubs = new Set<(s: AppState) => void>();
@@ -220,6 +223,26 @@ export const mockIpc: Ipc = {
     location.reload();
     return Promise.resolve();
   },
+  listBackups: () =>
+    Promise.resolve([...backups].map(([name, b]) => ({ name, savedMs: b.savedMs })).sort((a, b) => b.savedMs - a.savedMs)),
+  saveBackup: (name, ui) => {
+    if (backups.has(name)) return Promise.reject(`There is already a backup called “${name}”.`);
+    backups.set(name, { savedMs: Date.now(), ui, state: JSON.parse(JSON.stringify(state)) });
+    return Promise.resolve();
+  },
+  restoreBackup: (name, ui) => {
+    const b = backups.get(name);
+    if (!b) return Promise.reject("Could not read the backup.");
+    backups.set(UNDO, { savedMs: Date.now(), ui, state: JSON.parse(JSON.stringify(state)) });
+    Object.assign(state, JSON.parse(JSON.stringify(b.state)));
+    for (const cb of stateSubs) cb(structuredClone(state));
+    return Promise.resolve({ ui: b.ui, needsRestart: false });
+  },
+  deleteBackup: (name) => {
+    backups.delete(name);
+    return Promise.resolve();
+  },
+  openBackupFolder: () => Promise.resolve(),
   onMeters: (cb) => {
     meterSubs.add(cb);
     startSim();

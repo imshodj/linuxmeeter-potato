@@ -3,9 +3,12 @@
 mod instance;
 
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::collections::BTreeMap;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
+use lm_engine::backup::{self, BackupInfo};
+use lm_engine::persist::{same_layout, Profile};
 use lm_protocol::{
     AppState, BusId, CompParams, EngineCommand, EngineEvent, EqParams, GateParams, LimiterParams,
     StripId, Target,
@@ -99,6 +102,64 @@ fn repair(app: tauri::AppHandle) {
     tracing::info!("repair requested; restarting the mixer");
     RESTART.store(true, Ordering::SeqCst);
     app.exit(0);
+}
+
+type UiPrefs = BTreeMap<String, String>;
+
+fn snapshot(data: &tauri::State<AppData>) -> Result<AppState, String> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    send(data, EngineCommand::Snapshot(tx))?;
+    rx.recv_timeout(Duration::from_secs(2)).map_err(|_| "The mixer is not ready yet. Try again in a moment.".into())
+}
+
+fn profile(app: AppState) -> Profile {
+    Profile { take_default_output: app.take_default_output, strips: app.strips, buses: app.buses }
+}
+
+#[tauri::command]
+fn list_backups() -> Vec<BackupInfo> {
+    backup::list(&backup::dir())
+}
+
+#[tauri::command]
+fn save_backup(data: tauri::State<AppData>, name: String, ui: UiPrefs) -> Result<(), String> {
+    backup::save(&backup::dir(), &name, profile(snapshot(&data)?), ui)
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Restored {
+    ui: UiPrefs,
+    /// The backup has different strips or buses: finish with `repair`.
+    needs_restart: bool,
+}
+
+/// `ui` is the current display preferences, kept with the undo copy.
+#[tauri::command]
+fn restore_backup(data: tauri::State<AppData>, name: String, ui: UiPrefs) -> Result<Restored, String> {
+    let dir = backup::dir();
+    // Read it first: it may be the undo copy that is about to be replaced.
+    let b = backup::load(&dir, &name)?;
+    let now = snapshot(&data)?;
+    let needs_restart = !same_layout((&now.strips, &now.buses), (&b.mixer.strips, &b.mixer.buses));
+    backup::save(&dir, backup::UNDO, profile(now), ui)?;
+    let Profile { strips, buses, take_default_output } = b.mixer;
+    send(&data, EngineCommand::Restore { strips, buses, take_default_output })?;
+    Ok(Restored { ui: b.ui, needs_restart })
+}
+
+#[tauri::command]
+fn delete_backup(name: String) -> Result<(), String> {
+    backup::delete(&backup::dir(), &name)
+}
+
+#[tauri::command]
+fn open_backup_folder() -> Result<(), String> {
+    let dir = backup::dir();
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let mut child = std::process::Command::new("xdg-open").arg(dir).spawn().map_err(|e| e.to_string())?;
+    std::thread::spawn(move || child.wait()); // reap it
+    Ok(())
 }
 
 /// Replace this process in place. Same PID, so systemd still sees the app it
@@ -233,6 +294,11 @@ fn main() {
             get_autostart,
             set_autostart,
             repair,
+            list_backups,
+            save_backup,
+            restore_backup,
+            delete_backup,
+            open_backup_folder,
         ])
         .setup(move |app| {
             // Pump engine events into the webview.

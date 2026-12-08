@@ -70,7 +70,6 @@ export interface BusState {
   gainDb: number;
   mute: boolean;
   limiter: LimiterParams;
-  /** In the signal path of B buses only. */
   eq: EqParams;
 }
 

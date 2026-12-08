@@ -21,7 +21,7 @@ use lm_engine::links::LinkManager;
 use lm_engine::meter::{MeterAccum, MeterTap};
 use lm_engine::params;
 use lm_engine::registry::{parse, GraphModel, PortDirection};
-use lm_protocol::{BusId, BusState, EngineCommand, EngineEvent, LimiterParams, StripKind, StripState, Target};
+use lm_protocol::{AppState, BusId, BusState, EngineCommand, EngineEvent, LimiterParams, StripKind, StripState, Target};
 
 use pipewire::context::ContextRc;
 use pipewire::core::CoreRc;
@@ -592,11 +592,11 @@ fn gate_threshold_opens_and_closes_the_signal() {
     assert!(open > -20.0, "gate never reopened (peak {open} dBFS)");
 }
 
-/// A virtual out's EQ must shape the audio, and the limiter after it must still
+/// An output's EQ must shape the audio, and the limiter after it must still
 /// catch whatever the EQ boosts.
 #[test]
 #[ignore = "requires a PipeWire daemon; run with `make test-audio`"]
-fn virtual_out_eq_shapes_the_signal_ahead_of_the_limiter() {
+fn output_eq_shapes_the_signal_ahead_of_the_limiter() {
     let mut rig = Rig::new();
     let mut b = bus_b1();
     rig.want_control(&b.in_node());
@@ -635,24 +635,17 @@ fn virtual_out_eq_shapes_the_signal_ahead_of_the_limiter() {
     assert!(limited < 0.0 && limited < boost - 3.0, "boosted EQ clips the virtual mic: {limited} dBFS");
 }
 
-/// The command the UI sends must reach the B bus's plugin, and be harmless on
-/// an A bus, which has none.
+/// The command the UI sends must reach that bus's plugin and no other.
 #[test]
 #[ignore = "requires a PipeWire daemon; run with `make test-audio`"]
-fn engine_applies_eq_to_virtual_outs() {
+fn engine_applies_eq_to_outputs() {
     require_private_daemon();
-    let engine = lm_engine::engine::spawn();
-    let app = loop {
-        match engine.evt_rx.recv_timeout(Duration::from_secs(10)).expect("engine state") {
-            EngineEvent::State(s) => break s,
-            EngineEvent::Meters(_) => {}
-        }
-    };
+    let (engine, app) = start_engine();
     std::thread::sleep(Duration::from_millis(800));
     for bus in [BusId::A1, BusId::B2] {
         let mut eq = app.buses.iter().find(|b| b.id == bus).expect("bus").eq.clone();
         eq.enabled = true;
-        eq.bands[2].gain_db = -6.0;
+        eq.bands[2].gain_db = if bus == BusId::A1 { -20.0 } else { -6.0 };
         assert!(engine.cmd_tx.send(EngineCommand::SetEqParams { target: Target::Bus { bus }, params: eq }).is_ok());
     }
     std::thread::sleep(Duration::from_millis(800));
@@ -663,7 +656,88 @@ fn engine_applies_eq_to_virtual_outs() {
     assert_eq!(b2_on, Some(1.0));
     assert!(b2_gain.is_some_and(|g| (g - 0.501).abs() < 0.01), "B2 gain: {b2_gain:?}");
     assert!(b1_gain.is_some_and(|g| (g - 1.0).abs() < 0.01), "B1 must be untouched: {b1_gain:?}");
-    assert_eq!(a1, None, "A buses have no EQ");
+    assert!(a1.is_some_and(|g| (g - 0.1).abs() < 0.01), "A1 gain: {a1:?}");
+}
+
+fn start_engine() -> (lm_engine::engine::EngineHandle, AppState) {
+    let engine = lm_engine::engine::spawn();
+    loop {
+        match engine.evt_rx.recv_timeout(Duration::from_secs(10)).expect("engine state") {
+            EngineEvent::State(s) => return (engine, s),
+            EngineEvent::Meters(_) => {}
+        }
+    }
+}
+
+/// Restoring must bring back every setting, including ones that send no State
+/// event, and leave the nodes themselves alone: replacing them would throw a
+/// call's microphone off the virtual mic and onto the raw device.
+#[test]
+#[ignore = "requires a PipeWire daemon; run with `make test-audio`"]
+fn restore_applies_live_without_replacing_nodes() {
+    require_private_daemon();
+    let (engine, app) = start_engine();
+    let settle = || std::thread::sleep(Duration::from_millis(800));
+    let send = |cmd| assert!(engine.cmd_tx.send(cmd).is_ok());
+    let snapshot = || {
+        let (tx, rx) = std::sync::mpsc::channel();
+        send(EngineCommand::Snapshot(tx));
+        rx.recv_timeout(Duration::from_secs(2)).expect("snapshot")
+    };
+    settle();
+    let strip = app.strips.iter().find(|s| s.kind == StripKind::Virtual).expect("virtual strip").clone();
+    let (st, b1) = (Target::Strip { strip: strip.id }, Target::Bus { bus: BusId::B1 });
+    let configure = |db: f32, mute: bool, routed: bool, eq_db: f32| {
+        let mut eq = app.buses.iter().find(|b| b.id == BusId::B1).expect("B1").eq.clone();
+        eq.enabled = true;
+        eq.bands[1].gain_db = eq_db;
+        send(EngineCommand::SetGain { target: st, db });
+        send(EngineCommand::SetMute { target: b1, mute });
+        send(EngineCommand::SetRoute { strip: strip.id, bus: BusId::B2, on: routed });
+        send(EngineCommand::SetEqParams { target: b1, params: eq });
+        settle();
+    };
+    let links = || {
+        let dump = pw_dump();
+        let id = |n: &str| dump.as_array().unwrap().iter().find(|o| o["info"]["props"]["node.name"] == n).map(|o| o["id"].clone());
+        let (out, into) = (id(&strip.out_node()), id("lm.bus.b2.in"));
+        dump.as_array().unwrap().iter().filter(|o| {
+            Some(&o["info"]["output-node-id"]) == out.as_ref() && Some(&o["info"]["input-node-id"]) == into.as_ref()
+        }).count()
+    };
+    let node_ids = || {
+        let dump = pw_dump();
+        let mut v: Vec<(String, u64)> = dump.as_array().unwrap().iter().filter_map(|o| {
+            let n = o["info"]["props"]["node.name"].as_str().filter(|n| n.starts_with("lm."))?;
+            Some((n.to_string(), o["id"].as_u64()?))
+        }).collect();
+        v.sort();
+        v
+    };
+
+    configure(-6.0, true, true, -6.0);
+    let saved = snapshot();
+    configure(-20.0, false, false, 6.0);
+    assert_eq!(links(), 0);
+    let before = node_ids();
+    assert!(before.len() > 10, "{before:?}");
+
+    send(EngineCommand::Restore {
+        strips: saved.strips.clone(),
+        buses: saved.buses.clone(),
+        take_default_output: saved.take_default_output,
+    });
+    settle();
+    let (vol, eq, linked, after, now) =
+        (live_volumes(&strip.control_node()), live_param("lm.bus.b1.in", "eq:g_1"), links(), node_ids(), snapshot());
+    send(EngineCommand::Shutdown);
+    settle();
+
+    assert!(vol.len() == 1 && (vol[0] - 0.501).abs() < 0.01, "volume: {vol:?}");
+    assert!(eq.is_some_and(|g| (g - 0.501).abs() < 0.01), "eq: {eq:?}");
+    assert_eq!(linked, 2, "the stereo route must be back");
+    assert_eq!(after, before, "restoring must not replace nodes");
+    assert_eq!((now.strips, now.buses), (saved.strips, saved.buses));
 }
 
 fn pw_dump() -> serde_json::Value {
@@ -701,13 +775,7 @@ fn live_volumes(name: &str) -> Vec<f64> {
 fn faders_survive_a_same_named_node_disappearing() {
     require_private_daemon();
     let settle = || std::thread::sleep(Duration::from_millis(800));
-    let engine = lm_engine::engine::spawn();
-    let app = loop {
-        match engine.evt_rx.recv_timeout(Duration::from_secs(10)).expect("engine state") {
-            EngineEvent::State(s) => break s,
-            EngineEvent::Meters(_) => {}
-        }
-    };
+    let (engine, app) = start_engine();
     let strip = app.strips.iter().find(|s| s.kind == StripKind::Virtual).expect("virtual strip");
     let node = strip.control_node();
     let set = |db: f32| {
