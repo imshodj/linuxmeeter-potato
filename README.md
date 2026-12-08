@@ -18,6 +18,7 @@ OBS, or any recorder can use.
 - A window you can resize from any edge, UI zoom from 50–200%, and FIT
 - Multi-touch: move several faders, knobs and buttons at once, plus a TOUCH
   layout with finger-sized controls
+- Inputs that collapse to a slim bar, one at a time or all the unused ones at once
 - A COLORS panel: six presets, or pick your own accent, background, text, meter,
   mute and solo colors, previewed live and remembered
 - Opening the app again shows the running mixer instead of starting a second one

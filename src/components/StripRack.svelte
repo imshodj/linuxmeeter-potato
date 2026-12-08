@@ -1,13 +1,17 @@
 <script lang="ts">
   import { mixer } from "../lib/state/mixer.svelte";
   import { FRAME, initWindowSize } from "../lib/window";
+  import { collapse, isUnused } from "../lib/state/collapse.svelte";
   import { touch } from "../lib/state/touch.svelte";
   import { zoom } from "../lib/state/zoom.svelte";
+  import CollapsedStrip from "./CollapsedStrip.svelte";
   import InputStrip from "./InputStrip.svelte";
   import BusStrip from "./BusStrip.svelte";
 
   let hardware = $derived(mixer.strips.filter((s) => s.kind === "hardware"));
   let virtual = $derived(mixer.strips.filter((s) => s.kind === "virtual"));
+  let unused = $derived(hardware.filter(isUnused).map((s) => s.id));
+  let unusedHidden = $derived(unused.every((id) => collapse.has(id)));
 
   const WINDOW_H = 860;
   /** Topbar + rack padding + the groups' min-height: everything visible. */
@@ -23,6 +27,7 @@
   // Tell FIT mode how big the mixer is whenever its population or layout changes.
   $effect(() => {
     void touch.on;
+    void collapse.ids;
     void mixer.strips.length;
     void mixer.buses.length;
     if (!rack) return;
@@ -49,10 +54,21 @@
 
 <main class="rack" bind:this={rack}>
   <section class="group">
-    <div class="grouplabel">Hardware Inputs</div>
+    <div class="grouplabel">
+      Hardware Inputs
+      {#if unused.length > 0}
+        <button
+          class="unused"
+          title={unusedHidden ? "Expand the inputs with no device" : "Collapse the inputs with no device"}
+          onclick={() => collapse.set(unused, !unusedHidden)}
+        >
+          {unusedHidden ? "SHOW UNUSED" : "HIDE UNUSED"}
+        </button>
+      {/if}
+    </div>
     <div class="striprow">
       {#each hardware as strip (strip.id)}
-        <InputStrip {strip} />
+        {#if collapse.has(strip.id)}<CollapsedStrip {strip} />{:else}<InputStrip {strip} />{/if}
       {/each}
     </div>
   </section>
@@ -61,7 +77,7 @@
     <div class="grouplabel">Virtual Inputs</div>
     <div class="striprow">
       {#each virtual as strip (strip.id)}
-        <InputStrip {strip} />
+        {#if collapse.has(strip.id)}<CollapsedStrip {strip} />{:else}<InputStrip {strip} />{/if}
       {/each}
     </div>
   </section>
@@ -99,12 +115,41 @@
     contain: layout paint style;
   }
   .grouplabel {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
     font-size: 11px;
     font-weight: 600;
     letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--text-2);
     padding-left: 2px;
+  }
+  .unused {
+    height: 18px;
+    /* Keeps all three group labels, and so the strips, level. */
+    margin: -3px 0 -3px auto;
+    padding: 0 6px;
+    font: 500 9px var(--mono);
+    letter-spacing: 0.06em;
+    color: var(--text-3);
+    background: var(--bg-3);
+    border: 1px solid var(--border-0);
+    border-radius: 2px;
+  }
+  .unused:hover {
+    background: var(--bg-4);
+    color: var(--text-1);
+  }
+  :global([data-touch]) .grouplabel {
+    min-height: 32px;
+  }
+  :global([data-touch]) .unused {
+    height: 32px;
+    margin-block: 0;
+    padding: 0 12px;
+    font-size: 11px;
   }
   .striprow {
     display: flex;

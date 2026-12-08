@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { StripState } from "../lib/types";
   import { mixer } from "../lib/state/mixer.svelte";
+  import { collapse } from "../lib/state/collapse.svelte";
   import { ui } from "../lib/state/ui.svelte";
   import StripHeader from "./StripHeader.svelte";
   import Meter from "./Meter.svelte";
@@ -39,6 +40,7 @@
     {deviceOptions}
     deviceDisabled={strip.kind === "virtual"}
     ondevicechange={(v) => mixer.setStripDevice(strip.id, v)}
+    oncollapse={() => collapse.set([strip.id], true)}
   />
 
   <div class="mf">
