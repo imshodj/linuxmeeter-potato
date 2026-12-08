@@ -1,12 +1,14 @@
 <script lang="ts">
   import { isHardwareBus, type BusState } from "../lib/types";
   import { mixer } from "../lib/state/mixer.svelte";
+  import { ui } from "../lib/state/ui.svelte";
   import StripHeader from "./StripHeader.svelte";
   import Meter from "./Meter.svelte";
   import Scale from "./Scale.svelte";
   import Fader from "./Fader.svelte";
   import DbReadout from "./DbReadout.svelte";
   import Knob from "./Knob.svelte";
+  import PanelButton from "./PanelButton.svelte";
   import MuteSoloButtons from "./MuteSoloButtons.svelte";
 
   interface Props {
@@ -64,6 +66,14 @@
       onchange={(v) => mixer.setLimiterParams(bus.id, { ...bus.limiter, thresholdDb: v, enabled: true })}
       onenabledchange={(on) => mixer.setLimiterParams(bus.id, { ...bus.limiter, enabled: on })}
     />
+    {#if isVirtual}
+      <PanelButton
+        label="EQ"
+        title="Open equalizer"
+        active={bus.eq.enabled}
+        onclick={() => (ui.eqTarget = { bus: bus.id })}
+      />
+    {/if}
   </div>
 
   <MuteSoloButtons mute={bus.mute} onmute={(on) => mixer.setMute({ bus: bus.id }, on)} />

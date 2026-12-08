@@ -204,6 +204,10 @@ pub struct BusState {
     pub gain_db: f32,
     pub mute: bool,
     pub limiter: LimiterParams,
+    /// Only B buses have an EQ in their chain; A buses carry it unused.
+    /// `default` so profiles written before it existed still load.
+    #[serde(default)]
+    pub eq: EqParams,
 }
 
 impl BusState {
@@ -211,7 +215,7 @@ impl BusState {
         self.id.node_base()
     }
 
-    /// Mix-input node (also carries Props for gain/mute/limiter).
+    /// Mix-input node (also carries Props for gain/mute/EQ/limiter).
     pub fn in_node(&self) -> String {
         format!("{}.in", self.node_base())
     }
@@ -274,7 +278,8 @@ pub enum EngineCommand {
     SetRoute { strip: StripId, bus: BusId, on: bool },
     SetGateParams { strip: StripId, params: GateParams },
     SetCompParams { strip: StripId, params: CompParams },
-    SetEqParams { strip: StripId, params: EqParams },
+    /// Strips and B buses; ignored for A buses, which have no EQ.
+    SetEqParams { target: Target, params: EqParams },
     SetLimiterParams { bus: BusId, params: LimiterParams },
     /// Point a hardware strip at a different capture device (module reload).
     SetStripDevice { strip: StripId, hw_key: String },
@@ -329,6 +334,7 @@ mod tests {
             gain_db: 0.0,
             mute: false,
             limiter: LimiterParams::default(),
+            eq: EqParams::default(),
         }
     }
 
@@ -421,6 +427,7 @@ mod tests {
             assert!(s.get(key).is_some(), "strip is missing {key}");
         }
         assert!(json["buses"][0].get("targetHwKey").is_some());
+        assert!(json["buses"][0].get("eq").is_some());
         assert!(json["devices"][0].get("nodeName").is_some());
         assert!(json["devices"][0].get("mediaClass").is_some());
     }
@@ -468,7 +475,7 @@ mod tests {
         let cmds = vec![
             EngineCommand::SetGain { target: Target::Strip { strip: 1 }, db: -6.0 },
             EngineCommand::SetRoute { strip: 1, bus: BusId::B1, on: true },
-            EngineCommand::SetEqParams { strip: 2, params: EqParams::default() },
+            EngineCommand::SetEqParams { target: Target::Bus { bus: BusId::B1 }, params: EqParams::default() },
             EngineCommand::SetDefaultOutput { on: true },
             EngineCommand::SetMetersEnabled { on: false },
             EngineCommand::Shutdown,

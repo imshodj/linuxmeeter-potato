@@ -404,17 +404,20 @@ impl Engine {
         self.set_props(&bus.in_node(), &params::filter_params(&pairs));
     }
 
-    fn apply_eq(&self, strip: &StripState) {
-        let e = &strip.eq;
-        let mut pairs: Vec<(String, f32)> = vec![("eq:enabled".into(), e.enabled as u32 as f32)];
-        for (i, band) in e.bands.iter().enumerate().take(8) {
-            pairs.push((format!("eq:ft_{i}"), band.kind.lsp_filter_type()));
-            pairs.push((format!("eq:f_{i}"), band.freq_hz.clamp(10.0, 24000.0)));
-            pairs.push((format!("eq:g_{i}"), params::db_to_linear(band.gain_db)));
-            pairs.push((format!("eq:q_{i}"), band.q.clamp(0.0, 100.0)));
+    fn apply_eq(&self, target: Target) {
+        match target {
+            Target::Strip { strip } => {
+                if let Some(s) = self.app.strips.iter().find(|s| s.id == strip) {
+                    self.set_props(&s.control_node(), &params::eq_params(&s.eq));
+                }
+            }
+            Target::Bus { bus } if !bus.is_hardware() => {
+                if let Some(b) = self.app.buses.iter().find(|b| b.id == bus) {
+                    self.set_props(&b.in_node(), &params::eq_params(&b.eq));
+                }
+            }
+            Target::Bus { .. } => {}
         }
-        let borrowed: Vec<(&str, f32)> = pairs.iter().map(|(k, v)| (k.as_str(), *v)).collect();
-        self.set_props(&strip.control_node(), &params::filter_params(&borrowed));
     }
 
     /// Push the full parameter set for whichever strip/bus owns `node_name`.
@@ -423,11 +426,12 @@ impl Engine {
             self.apply_gain(Target::Strip { strip: s.id });
             self.apply_gate(s);
             self.apply_comp(s);
-            self.apply_eq(s);
+            self.apply_eq(Target::Strip { strip: s.id });
             self.apply_strip_mutes();
         }
         if let Some(b) = self.app.buses.iter().find(|b| b.in_node() == node_name) {
             self.apply_gain(Target::Bus { bus: b.id });
+            self.apply_eq(Target::Bus { bus: b.id });
             self.apply_limiter(b);
             self.apply_bus_mute(b.id);
         }
@@ -512,18 +516,25 @@ impl Engine {
                     self.apply_comp(s);
                 }
             }
-            EngineCommand::SetEqParams { strip, params } => {
+            EngineCommand::SetEqParams { target, params } => {
                 tracing::debug!(
-                    "SetEqParams strip={strip} enabled={} gains={:?}",
+                    "SetEqParams {target:?} enabled={} gains={:?}",
                     params.enabled,
                     params.bands.iter().map(|b| b.gain_db).collect::<Vec<_>>()
                 );
-                if let Some(s) = self.app.strips.iter_mut().find(|s| s.id == strip) {
-                    s.eq = params;
+                match target {
+                    Target::Strip { strip } => {
+                        if let Some(s) = self.app.strips.iter_mut().find(|s| s.id == strip) {
+                            s.eq = params;
+                        }
+                    }
+                    Target::Bus { bus } => {
+                        if let Some(b) = self.app.buses.iter_mut().find(|b| b.id == bus) {
+                            b.eq = params;
+                        }
+                    }
                 }
-                if let Some(s) = self.app.strips.iter().find(|s| s.id == strip) {
-                    self.apply_eq(s);
-                }
+                self.apply_eq(target);
                 self.dirty = true;
             }
             EngineCommand::SetLimiterParams { bus, params } => {
@@ -638,6 +649,7 @@ fn bus(id: BusId, label: &str, target: Option<String>) -> BusState {
         gain_db: 0.0,
         mute: false,
         limiter: LimiterParams::default(),
+        eq: EqParams::default(),
     }
 }
 

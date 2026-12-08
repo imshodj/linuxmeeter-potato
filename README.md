@@ -19,6 +19,8 @@ OBS, or any recorder can use.
 - Multi-touch: move several faders, knobs and buttons at once, plus a TOUCH
   layout with finger-sized controls
 - Inputs that collapse to a slim bar, one at a time or all the unused ones at once
+- EQ on each virtual output (B1–B3), ahead of its limiter
+- The voice color pad tucks away behind each input's XY button
 - A COLORS panel: six presets, or pick your own accent, background, text, meter,
   mute and solo colors, previewed live and remembered
 - Opening the app again shows the running mixer instead of starting a second one
@@ -46,7 +48,7 @@ Known gap: dragging the window by its title bar doesn't work with a finger.
 
 - **Potato-sized** — 5 hardware + 3 virtual input strips, 8 output buses
 - **Output buses** — A1–A5 to hardware devices, B1–B3 as **virtual
-  microphones** (post-limiter) selectable in any app
+  microphones** (EQ, then limiter) selectable in any app
 - **Resizable window + UI scale** — drag any edge or maximize; zoom 50–200%
   (Ctrl+scroll) or FIT to scale the whole mixer to the window
 - **Routing matrix** — A1–A5 / B1–B3 toggles per strip, applied as live

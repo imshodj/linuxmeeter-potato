@@ -3,7 +3,7 @@
   import { mixer } from "./lib/state/mixer.svelte";
   import { ui } from "./lib/state/ui.svelte";
   import { touch } from "./lib/state/touch.svelte";
-  import { collapse } from "./lib/state/collapse.svelte";
+  import { collapse, colorPads } from "./lib/state/stripview.svelte";
   import { installTouchTaps } from "./lib/utils/grip";
   import { zoom } from "./lib/state/zoom.svelte";
   import { FRAME } from "./lib/window";
@@ -17,12 +17,13 @@
   onMount(() => {
     touch.init();
     collapse.init();
+    colorPads.init();
     zoom.init();
     void mixer.init();
     return installTouchTaps();
   });
 
-  let eqStrip = $derived(ui.eqStrip !== null ? mixer.strip(ui.eqStrip) : undefined);
+  let eqOwner = $derived(ui.eqTarget !== null ? mixer.target(ui.eqTarget) : undefined);
   let dynStrip = $derived(ui.dynStrip !== null ? mixer.strip(ui.dynStrip) : undefined);
 </script>
 
@@ -37,8 +38,8 @@
 {#if ui.themeOpen}
   <ThemePanel />
 {/if}
-{#if eqStrip}
-  <EqPanel strip={eqStrip} />
+{#if eqOwner && ui.eqTarget}
+  <EqPanel target={ui.eqTarget} owner={eqOwner} />
 {/if}
 {#if dynStrip}
   <DynPanel strip={dynStrip} />

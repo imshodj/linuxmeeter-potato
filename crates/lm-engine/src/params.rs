@@ -7,6 +7,7 @@
 
 use libspa::pod::serialize::PodSerializer;
 use libspa::pod::{Object, Property, PropertyFlags, Value, ValueArray};
+use lm_protocol::EqParams;
 
 fn props_object(properties: Vec<Property>) -> Vec<u8> {
     let obj = Value::Object(Object {
@@ -35,6 +36,19 @@ pub fn filter_params(pairs: &[(&str, f32)]) -> Vec<u8> {
         flags: PropertyFlags::empty(),
         value: Value::Struct(fields),
     }])
+}
+
+/// Props pod setting every control of the graph's `eq` plugin.
+pub fn eq_params(eq: &EqParams) -> Vec<u8> {
+    let mut pairs: Vec<(String, f32)> = vec![("eq:enabled".into(), eq.enabled as u32 as f32)];
+    for (i, band) in eq.bands.iter().enumerate().take(8) {
+        pairs.push((format!("eq:ft_{i}"), band.kind.lsp_filter_type()));
+        pairs.push((format!("eq:f_{i}"), band.freq_hz.clamp(10.0, 24000.0)));
+        pairs.push((format!("eq:g_{i}"), db_to_linear(band.gain_db)));
+        pairs.push((format!("eq:q_{i}"), band.q.clamp(0.0, 100.0)));
+    }
+    let borrowed: Vec<(&str, f32)> = pairs.iter().map(|(k, v)| (k.as_str(), *v)).collect();
+    filter_params(&borrowed)
 }
 
 /// Props pod setting per-channel linear volume (stereo).

@@ -4,7 +4,7 @@
  * meters actually respond when you pull a fader or punch a route button —
  * design iteration feels like the real app.
  */
-import { BUS_IDS, type AppState, type BusId, type MeterFrame, type StripState } from "./types";
+import { BUS_IDS, type AppState, type BusId, type BusState, type MeterFrame, type StripState } from "./types";
 import type { Ipc, Target } from "./ipc";
 import { powerSum } from "./utils/db";
 
@@ -73,14 +73,14 @@ const state: AppState = {
     { id: 8, kind: "virtual", label: "Chat", hwKey: null, online: true, gainDb: -6, mute: false, solo: false, routes: routes(["A2", "B1"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq() },
   ],
   buses: [
-    { id: "A1", label: "Speakers", targetHwKey: "alsa_output.pci-0000_2f_00.1.hdmi-stereo", online: true, gainDb: 0, mute: false, limiter: defaultLimiter() },
-    { id: "A2", label: "Headphones", targetHwKey: "alsa_output.usb-ZOOM_Corporation_UAC-2", online: true, gainDb: -2.5, mute: false, limiter: defaultLimiter() },
-    { id: "A3", label: "A3", targetHwKey: null, online: false, gainDb: 0, mute: false, limiter: defaultLimiter() },
-    { id: "A4", label: "A4", targetHwKey: null, online: false, gainDb: 0, mute: false, limiter: defaultLimiter() },
-    { id: "A5", label: "A5", targetHwKey: null, online: false, gainDb: 0, mute: false, limiter: defaultLimiter() },
-    { id: "B1", label: "Stream Mic", targetHwKey: null, online: true, gainDb: 0, mute: false, limiter: defaultLimiter() },
-    { id: "B2", label: "Aux", targetHwKey: null, online: true, gainDb: -6, mute: false, limiter: defaultLimiter() },
-    { id: "B3", label: "VAIO 3", targetHwKey: null, online: true, gainDb: 0, mute: false, limiter: defaultLimiter() },
+    { id: "A1", label: "Speakers", targetHwKey: "alsa_output.pci-0000_2f_00.1.hdmi-stereo", online: true, gainDb: 0, mute: false, limiter: defaultLimiter(), eq: defaultEq() },
+    { id: "A2", label: "Headphones", targetHwKey: "alsa_output.usb-ZOOM_Corporation_UAC-2", online: true, gainDb: -2.5, mute: false, limiter: defaultLimiter(), eq: defaultEq() },
+    { id: "A3", label: "A3", targetHwKey: null, online: false, gainDb: 0, mute: false, limiter: defaultLimiter(), eq: defaultEq() },
+    { id: "A4", label: "A4", targetHwKey: null, online: false, gainDb: 0, mute: false, limiter: defaultLimiter(), eq: defaultEq() },
+    { id: "A5", label: "A5", targetHwKey: null, online: false, gainDb: 0, mute: false, limiter: defaultLimiter(), eq: defaultEq() },
+    { id: "B1", label: "Stream Mic", targetHwKey: null, online: true, gainDb: 0, mute: false, limiter: defaultLimiter(), eq: defaultEq() },
+    { id: "B2", label: "Aux", targetHwKey: null, online: true, gainDb: -6, mute: false, limiter: defaultLimiter(), eq: defaultEq() },
+    { id: "B3", label: "VAIO 3", targetHwKey: null, online: true, gainDb: 0, mute: false, limiter: defaultLimiter(), eq: defaultEq() },
   ],
   devices: [
     { nodeName: "alsa_input.usb-ZOOM_Corporation_UAC-2", description: "ZOOM UAC-2", mediaClass: "Audio/Source", serial: 67, channels: 2 },
@@ -144,7 +144,7 @@ function startSim(): void {
   }, 33);
 }
 
-function target(t: Target): { gainDb: number; mute: boolean } | undefined {
+function target(t: Target): StripState | BusState | undefined {
   return "strip" in t ? findStrip(t.strip) : state.buses.find((b) => b.id === t.bus);
 }
 
@@ -180,9 +180,10 @@ export const mockIpc: Ipc = {
     if (s) s.comp = { ...params };
     return Promise.resolve();
   },
-  setEqParams: (stripId, params) => {
-    const s = findStrip(stripId);
-    if (s) s.eq = structuredClone(params);
+  setEqParams: (t, params) => {
+    const o = target(t);
+    // Not structuredClone: it throws on Svelte state proxies.
+    if (o) o.eq = JSON.parse(JSON.stringify(params));
     return Promise.resolve();
   },
   setLimiterParams: (bus, params) => {

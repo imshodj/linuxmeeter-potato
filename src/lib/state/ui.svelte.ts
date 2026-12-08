@@ -1,8 +1,9 @@
 /** Transient UI state that isn't mixer state (open panels, etc.). */
+import type { Target } from "../ipc";
 
 class UiStore {
-  /** Strip id whose EQ panel is open, or null. */
-  eqStrip = $state<number | null>(null);
+  /** Strip or bus whose EQ panel is open, or null. */
+  eqTarget = $state.raw<Target | null>(null);
   /** Strip id whose Dynamics (gate/comp) panel is open, or null. */
   dynStrip = $state<number | null>(null);
   /** Colors panel. */

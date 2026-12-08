@@ -1,7 +1,7 @@
 <script lang="ts">
   import { mixer } from "../lib/state/mixer.svelte";
   import { FRAME, initWindowSize } from "../lib/window";
-  import { collapse, isUnused } from "../lib/state/collapse.svelte";
+  import { collapse, isUnused } from "../lib/state/stripview.svelte";
   import { touch } from "../lib/state/touch.svelte";
   import { zoom } from "../lib/state/zoom.svelte";
   import CollapsedStrip from "./CollapsedStrip.svelte";

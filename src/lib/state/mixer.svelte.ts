@@ -84,6 +84,10 @@ class MixerStore {
     return this.buses.find((b) => b.id === id);
   }
 
+  target(t: Target): StripState | BusState | undefined {
+    return this.#find(t);
+  }
+
   beginGainDrag(target: Target): void {
     this.#dragging.add(targetKey(target));
   }
@@ -139,10 +143,10 @@ class MixerStore {
     void ipc.setCompParams(stripId, params);
   }
 
-  setEqParams(stripId: number, params: EqParams): void {
-    const s = this.strip(stripId);
-    if (s) s.eq = params;
-    void ipc.setEqParams(stripId, params);
+  setEqParams(target: Target, params: EqParams): void {
+    const o = this.#find(target);
+    if (o) o.eq = params;
+    void ipc.setEqParams(target, params);
   }
 
   setLimiterParams(bus: BusId, params: LimiterParams): void {

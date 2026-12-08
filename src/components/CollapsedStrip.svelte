@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { StripState } from "../lib/types";
-  import { collapse } from "../lib/state/collapse.svelte";
+  import { collapse } from "../lib/state/stripview.svelte";
   import Meter from "./Meter.svelte";
 
   interface Props {

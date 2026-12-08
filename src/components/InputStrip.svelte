@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { StripState } from "../lib/types";
   import { mixer } from "../lib/state/mixer.svelte";
-  import { collapse } from "../lib/state/collapse.svelte";
+  import { collapse, colorPads } from "../lib/state/stripview.svelte";
   import { ui } from "../lib/state/ui.svelte";
   import StripHeader from "./StripHeader.svelte";
   import Meter from "./Meter.svelte";
@@ -11,12 +11,17 @@
   import Knob from "./Knob.svelte";
   import RoutingToggleGroup from "./RoutingToggleGroup.svelte";
   import MuteSoloButtons from "./MuteSoloButtons.svelte";
+  import PanelButton from "./PanelButton.svelte";
   import ColorPad from "./ColorPad.svelte";
 
   interface Props {
     strip: StripState;
   }
   let { strip }: Props = $props();
+
+  let padOpen = $derived(colorPads.has(strip.id));
+  /** Bands 4–7 belong to the pad. */
+  let colored = $derived(strip.eq.enabled && strip.eq.bands.slice(4).some((b) => b.gainDb !== 0));
 
   let deviceOptions = $derived(
     strip.kind === "hardware"
@@ -78,28 +83,29 @@
       onenabledchange={(on) => mixer.setCompParams(strip.id, { ...strip.comp, enabled: on })}
     />
     <div class="panelbtns">
-      <button
-        class="pbtn"
-        class:active={strip.eq.enabled}
-        aria-pressed={strip.eq.enabled}
+      <PanelButton
+        label="EQ"
         title="Open equalizer"
-        onclick={() => (ui.eqStrip = strip.id)}
-      >
-        EQ
-      </button>
-      <button
-        class="pbtn"
-        class:active={strip.gate.enabled || strip.comp.enabled}
-        aria-pressed={strip.gate.enabled || strip.comp.enabled}
+        active={strip.eq.enabled}
+        onclick={() => (ui.eqTarget = { strip: strip.id })}
+      />
+      <PanelButton
+        label="DYN"
         title="Open dynamics (gate + compressor)"
+        active={strip.gate.enabled || strip.comp.enabled}
         onclick={() => (ui.dynStrip = strip.id)}
-      >
-        DYN
-      </button>
+      />
+      <PanelButton
+        label="XY"
+        title="{padOpen ? 'Hide' : 'Show'} the voice color pad"
+        active={colored}
+        expanded={padOpen}
+        onclick={() => colorPads.set([strip.id], !padOpen)}
+      />
     </div>
   </div>
 
-  <ColorPad {strip} />
+  {#if padOpen}<ColorPad {strip} />{/if}
 
   <div class="sep"></div>
   <RoutingToggleGroup routes={strip.routes} ontoggle={(bus, on) => mixer.setRoute(strip.id, bus, on)} />
@@ -154,26 +160,6 @@
     gap: 3px;
     margin-top: 1px;
   }
-  .pbtn {
-    height: 19px;
-    width: 30px;
-    font: 500 9px var(--mono);
-    letter-spacing: 0.05em;
-    background: var(--bg-3);
-    color: var(--text-3);
-    border: 1px solid var(--border-0);
-    border-radius: 2px;
-    box-shadow: inset 0 1px 0 var(--hl-top);
-  }
-  .pbtn:hover {
-    background: var(--bg-4);
-    color: var(--text-2);
-  }
-  .pbtn.active {
-    background: var(--accent-glow);
-    color: var(--accent);
-    border-color: var(--accent);
-  }
   /* TOUCH: fader down the left, controls down the right, so a short screen
      still gets long fader travel and finger-sized buttons. */
   :global([data-touch]) .strip {
@@ -210,11 +196,6 @@
     width: 100%;
     gap: 5px;
     margin: 0;
-  }
-  :global([data-touch]) .pbtn {
-    flex: 1;
-    height: 36px;
-    font-size: 12px;
   }
   :global([data-touch]) .strip > :global(.wrap) {
     grid-column: 2;

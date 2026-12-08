@@ -210,6 +210,9 @@ Eight EQ bands per strip, split by owner: **bands 0–3** are the user-facing EQ
 3 kHz / 3.5 kHz, `EqParams::color_defaults`). The two never touch each other's indices.
 `persist::sanitize` migrates older 4-band profiles up to 8.
 
+B buses carry the same `EqParams` (EQ → limiter; `bus_args` with no hardware target) with
+bands 4–7 left flat. A buses have the field but no EQ plugin, so `apply_eq` skips them.
+
 ### Persistence
 
 TOML under `~/.config/linuxmeeter/`: `config.toml` (last profile) and

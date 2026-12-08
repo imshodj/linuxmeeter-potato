@@ -44,7 +44,7 @@
       if (i === B.mud) return { ...b, gainDb: Math.round(-ny * MUD_DB * 10) / 10 };
       return b;
     });
-    mixer.setEqParams(strip.id, { ...strip.eq, bands, enabled: true });
+    mixer.setEqParams({ strip: strip.id }, { ...strip.eq, bands, enabled: true });
   }
 
   function follow(g: Grip) {

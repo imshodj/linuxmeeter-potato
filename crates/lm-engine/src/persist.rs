@@ -134,6 +134,7 @@ pub fn fill_potato_layout(strips: &mut Vec<StripState>, buses: &mut Vec<BusState
                 gain_db: 0.0,
                 mute: false,
                 limiter: LimiterParams::default(),
+                eq: EqParams::default(),
             });
         }
     }
@@ -205,6 +206,7 @@ mod tests {
                 gain_db: 0.0,
                 mute: false,
                 limiter: LimiterParams::default(),
+                eq: EqParams::default(),
             }],
         }
     }
@@ -344,6 +346,7 @@ releaseMs = 50.0
         assert_eq!(back.strips[0].gain_db, -6.0);
         sanitize(&mut back);
         assert_eq!(back.strips[0].eq.bands.len(), 8, "defaults then migration give a full band set");
+        assert_eq!(back.buses[0].eq, EqParams::default(), "buses gained their EQ later still");
     }
 
     /// A pre-Potato profile (2 hw-less strips, 1 bus, 4-key routes) grows to

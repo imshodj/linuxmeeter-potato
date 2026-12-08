@@ -21,7 +21,7 @@ use lm_engine::links::LinkManager;
 use lm_engine::meter::{MeterAccum, MeterTap};
 use lm_engine::params;
 use lm_engine::registry::{parse, GraphModel, PortDirection};
-use lm_protocol::{BusState, EngineCommand, EngineEvent, LimiterParams, StripKind, StripState, Target};
+use lm_protocol::{BusId, BusState, EngineCommand, EngineEvent, LimiterParams, StripKind, StripState, Target};
 
 use pipewire::context::ContextRc;
 use pipewire::core::CoreRc;
@@ -364,7 +364,12 @@ fn bus_a1() -> BusState {
         gain_db: 0.0,
         mute: false,
         limiter: LimiterParams::default(),
+        eq: Default::default(),
     }
+}
+
+fn bus_b1() -> BusState {
+    BusState { id: BusId::B1, label: "Test B1".into(), target_hw_key: None, ..bus_a1() }
 }
 
 /// Put the DSP into a known, transparent state — the plugins' own defaults are
@@ -445,15 +450,7 @@ fn strip_module_appears_and_vanishes() {
 #[ignore = "requires a PipeWire daemon; run with `make test-audio`"]
 fn b_bus_appears_as_a_microphone() {
     let mut rig = Rig::new();
-    let b = BusState {
-        id: lm_protocol::BusId::B1,
-        label: "Test B1".into(),
-        target_hw_key: None,
-        online: true,
-        gain_db: 0.0,
-        mute: false,
-        limiter: LimiterParams::default(),
-    };
+    let b = bus_b1();
 
     rig.load(&bus_args(&b.node_base(), &b.label, None));
     rig.settle(400);
@@ -595,10 +592,99 @@ fn gate_threshold_opens_and_closes_the_signal() {
     assert!(open > -20.0, "gate never reopened (peak {open} dBFS)");
 }
 
+/// A virtual out's EQ must shape the audio, and the limiter after it must still
+/// catch whatever the EQ boosts.
+#[test]
+#[ignore = "requires a PipeWire daemon; run with `make test-audio`"]
+fn virtual_out_eq_shapes_the_signal_ahead_of_the_limiter() {
+    let mut rig = Rig::new();
+    let mut b = bus_b1();
+    rig.want_control(&b.in_node());
+    rig.load(&bus_args(&b.node_base(), &b.label, None));
+    rig.settle(400);
+    rig.tone("lm.test.tone", 1000.0, 0.5);
+    rig.settle(200);
+    rig.route("lm.test.tone", &b.in_node(), true);
+    rig.route(&b.tap_node(), SINK, true); // a sink to drive the graph
+    let meter = rig.tap("test-b1", &b.tap_node());
+    rig.settle(500);
+    rig.set_props(&b.in_node(), &params::filter_params(&[("lim:enabled", 0.0)]));
+    rig.set_props(&b.in_node(), &params::channel_volumes(1.0));
+
+    let mut level = |rig: &Rig, enabled: bool, gain_db: f32| {
+        b.eq.enabled = enabled;
+        b.eq.bands[1].freq_hz = 1000.0;
+        b.eq.bands[1].gain_db = gain_db;
+        rig.set_props(&b.in_node(), &params::eq_params(&b.eq));
+        rig.settle(400);
+        rig.measure(&meter, 500)[0]
+    };
+    let off = level(&rig, false, -12.0);
+    assert!((off - -6.02).abs() < 1.5, "EQ off must be transparent, got {off} dBFS");
+    let flat = level(&rig, true, 0.0);
+    assert!((flat - off).abs() < 0.5, "a flat EQ moved the level {off} -> {flat}");
+    let cut = level(&rig, true, -12.0);
+    assert!((flat - cut - 12.0).abs() < 1.5, "asked for -12 dB at 1 kHz, got {flat} -> {cut}");
+    let boost = level(&rig, true, 12.0);
+    assert!((boost - flat - 12.0).abs() < 1.5, "asked for +12 dB at 1 kHz, got {flat} -> {boost}");
+
+    let node = b.in_node();
+    rig.set_props(&node, &params::filter_params(&[("lim:enabled", 1.0), ("lim:th", params::db_to_linear(-1.0))]));
+    rig.settle(500);
+    let limited = rig.measure(&meter, 500)[0];
+    assert!(limited < 0.0 && limited < boost - 3.0, "boosted EQ clips the virtual mic: {limited} dBFS");
+}
+
+/// The command the UI sends must reach the B bus's plugin, and be harmless on
+/// an A bus, which has none.
+#[test]
+#[ignore = "requires a PipeWire daemon; run with `make test-audio`"]
+fn engine_applies_eq_to_virtual_outs() {
+    require_private_daemon();
+    let engine = lm_engine::engine::spawn();
+    let app = loop {
+        match engine.evt_rx.recv_timeout(Duration::from_secs(10)).expect("engine state") {
+            EngineEvent::State(s) => break s,
+            EngineEvent::Meters(_) => {}
+        }
+    };
+    std::thread::sleep(Duration::from_millis(800));
+    for bus in [BusId::A1, BusId::B2] {
+        let mut eq = app.buses.iter().find(|b| b.id == bus).expect("bus").eq.clone();
+        eq.enabled = true;
+        eq.bands[2].gain_db = -6.0;
+        assert!(engine.cmd_tx.send(EngineCommand::SetEqParams { target: Target::Bus { bus }, params: eq }).is_ok());
+    }
+    std::thread::sleep(Duration::from_millis(800));
+    let (b2_on, b2_gain) = (live_param("lm.bus.b2.in", "eq:enabled"), live_param("lm.bus.b2.in", "eq:g_2"));
+    let (b1_gain, a1) = (live_param("lm.bus.b1.in", "eq:g_2"), live_param("lm.bus.a1.in", "eq:g_2"));
+    assert!(engine.cmd_tx.send(EngineCommand::Shutdown).is_ok());
+    std::thread::sleep(Duration::from_millis(800));
+    assert_eq!(b2_on, Some(1.0));
+    assert!(b2_gain.is_some_and(|g| (g - 0.501).abs() < 0.01), "B2 gain: {b2_gain:?}");
+    assert!(b1_gain.is_some_and(|g| (g - 1.0).abs() < 0.01), "B1 must be untouched: {b1_gain:?}");
+    assert_eq!(a1, None, "A buses have no EQ");
+}
+
+fn pw_dump() -> serde_json::Value {
+    let out = std::process::Command::new("pw-dump").output().expect("pw-dump").stdout;
+    serde_json::from_slice(&out).expect("pw-dump json")
+}
+
+/// A plugin control as the live node reports it.
+fn live_param(node: &str, key: &str) -> Option<f64> {
+    let dump = pw_dump();
+    let node = dump.as_array()?.iter().find(|o| o["info"]["props"]["node.name"] == node)?;
+    node["info"]["params"]["Props"].as_array()?.iter().find_map(|p| {
+        let list = p["params"].as_array()?;
+        let at = list.iter().position(|v| v == key)?;
+        list.get(at + 1)?.as_f64()
+    })
+}
+
 /// `channelVolumes[0]` of every live node called `name`.
 fn live_volumes(name: &str) -> Vec<f64> {
-    let out = std::process::Command::new("pw-dump").output().expect("pw-dump").stdout;
-    let dump: serde_json::Value = serde_json::from_slice(&out).expect("pw-dump json");
+    let dump = pw_dump();
     dump.as_array()
         .expect("array")
         .iter()

@@ -64,8 +64,8 @@ fn set_comp_params(data: tauri::State<AppData>, strip_id: StripId, params: CompP
 }
 
 #[tauri::command]
-fn set_eq_params(data: tauri::State<AppData>, strip_id: StripId, params: EqParams) -> Result<(), String> {
-    send(&data, EngineCommand::SetEqParams { strip: strip_id, params })
+fn set_eq_params(data: tauri::State<AppData>, target: Target, params: EqParams) -> Result<(), String> {
+    send(&data, EngineCommand::SetEqParams { target, params })
 }
 
 #[tauri::command]
