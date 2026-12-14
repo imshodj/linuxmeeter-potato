@@ -52,6 +52,11 @@ fn set_solo(data: tauri::State<AppData>, strip_id: StripId, solo: bool) -> Resul
 }
 
 #[tauri::command]
+fn set_mono(data: tauri::State<AppData>, strip_id: StripId, mono: bool) -> Result<(), String> {
+    send(&data, EngineCommand::SetMono { strip: strip_id, mono })
+}
+
+#[tauri::command]
 fn set_route(data: tauri::State<AppData>, strip_id: StripId, bus: BusId, on: bool) -> Result<(), String> {
     send(&data, EngineCommand::SetRoute { strip: strip_id, bus, on })
 }
@@ -283,6 +288,7 @@ fn main() {
             set_gain,
             set_mute,
             set_solo,
+            set_mono,
             set_route,
             set_gate_params,
             set_comp_params,

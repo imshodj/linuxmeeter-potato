@@ -62,8 +62,54 @@ const LV2_COMP: &str = "http://lsp-plug.in/plugins/lv2/compressor_stereo";
 const LV2_EQ: &str = "http://lsp-plug.in/plugins/lv2/para_equalizer_x8_stereo";
 const LV2_LIMITER: &str = "http://lsp-plug.in/plugins/lv2/limiter_stereo";
 
+/// Gains of the `monol` / `monor` mixers as `(key, value)` Props pairs.
+///
+/// Stereo passes L→L and R→R; mono sends (L+R)/2 to both sides, so a
+/// centered (identical L/R) signal keeps its level.
+pub fn mono_gains(mono: bool) -> [(&'static str, f32); 4] {
+    let (own, other) = if mono { (0.5, 0.5) } else { (1.0, 0.0) };
+    [("monol:Gain 1", own), ("monol:Gain 2", other), ("monor:Gain 1", other), ("monor:Gain 2", own)]
+}
+
+/// The input-strip DSP graph: mono switch → gate → comp → EQ.
+///
+/// The mono switch is two builtin mixers fed by both channels. A graph input
+/// maps to exactly one port, so each channel enters through a `copy` node
+/// whose output fans out to both mixers. They start in stereo; the engine
+/// flips them with [`mono_gains`].
+fn strip_graph() -> serde_json::Value {
+    let stereo = mono_gains(false);
+    json!({
+        "nodes": [
+            { "type": "builtin", "name": "inl",   "label": "copy" },
+            { "type": "builtin", "name": "inr",   "label": "copy" },
+            { "type": "builtin", "name": "monol", "label": "mixer",
+              "control": { "Gain 1": stereo[0].1, "Gain 2": stereo[1].1 } },
+            { "type": "builtin", "name": "monor", "label": "mixer",
+              "control": { "Gain 1": stereo[2].1, "Gain 2": stereo[3].1 } },
+            { "type": "lv2", "name": "gate", "plugin": LV2_GATE },
+            { "type": "lv2", "name": "comp", "plugin": LV2_COMP },
+            { "type": "lv2", "name": "eq",   "plugin": LV2_EQ },
+        ],
+        "links": [
+            { "output": "inl:Out", "input": "monol:In 1" },
+            { "output": "inl:Out", "input": "monor:In 1" },
+            { "output": "inr:Out", "input": "monol:In 2" },
+            { "output": "inr:Out", "input": "monor:In 2" },
+            { "output": "monol:Out", "input": "gate:in_l" },
+            { "output": "monor:Out", "input": "gate:in_r" },
+            { "output": "gate:out_l", "input": "comp:in_l" },
+            { "output": "gate:out_r", "input": "comp:in_r" },
+            { "output": "comp:out_l", "input": "eq:in_l" },
+            { "output": "comp:out_r", "input": "eq:in_r" },
+        ],
+        "inputs":  [ "inl:In", "inr:In" ],
+        "outputs": [ "eq:out_l", "eq:out_r" ],
+    })
+}
+
 /// Module args for a virtual input strip: an `Audio/Sink` other apps play
-/// into, processed through gate → comp → EQ.
+/// into, processed through mono switch → gate → comp → EQ.
 ///
 /// `sink_name` becomes the visible device (e.g. `lm.strip.v1`); the processed
 /// output appears as stream node `<sink_name>.out`.
@@ -86,21 +132,7 @@ pub fn virtual_strip_args(sink_name: &str, label: &str, autoconnect_output: bool
     json!({
         "node.description": label,
         "media.name": label,
-        "filter.graph": {
-            "nodes": [
-                { "type": "lv2", "name": "gate", "plugin": LV2_GATE },
-                { "type": "lv2", "name": "comp", "plugin": LV2_COMP },
-                { "type": "lv2", "name": "eq",   "plugin": LV2_EQ },
-            ],
-            "links": [
-                { "output": "gate:out_l", "input": "comp:in_l" },
-                { "output": "gate:out_r", "input": "comp:in_r" },
-                { "output": "comp:out_l", "input": "eq:in_l" },
-                { "output": "comp:out_r", "input": "eq:in_r" },
-            ],
-            "inputs":  [ "gate:in_l", "gate:in_r" ],
-            "outputs": [ "eq:out_l", "eq:out_r" ],
-        },
+        "filter.graph": strip_graph(),
         "capture.props": {
             "node.name": sink_name,
             "node.description": label,
@@ -121,21 +153,7 @@ pub fn hardware_strip_args(strip_name: &str, label: &str, hw_target: &str) -> St
     json!({
         "node.description": label,
         "media.name": label,
-        "filter.graph": {
-            "nodes": [
-                { "type": "lv2", "name": "gate", "plugin": LV2_GATE },
-                { "type": "lv2", "name": "comp", "plugin": LV2_COMP },
-                { "type": "lv2", "name": "eq",   "plugin": LV2_EQ },
-            ],
-            "links": [
-                { "output": "gate:out_l", "input": "comp:in_l" },
-                { "output": "gate:out_r", "input": "comp:in_r" },
-                { "output": "comp:out_l", "input": "eq:in_l" },
-                { "output": "comp:out_r", "input": "eq:in_r" },
-            ],
-            "inputs":  [ "gate:in_l", "gate:in_r" ],
-            "outputs": [ "eq:out_l", "eq:out_r" ],
-        },
+        "filter.graph": strip_graph(),
         "capture.props": {
             "node.name": format!("{strip_name}.cap"),
             "node.description": format!("{label} (capture)"),
@@ -332,10 +350,10 @@ mod tests {
             .iter()
             .map(|n| n["name"].as_str().expect("node name"))
             .collect();
-        assert_eq!(names, ["gate", "comp", "eq"]);
+        assert_eq!(names, ["inl", "inr", "monol", "monor", "gate", "comp", "eq"]);
         // The Props keys the engine writes are "<node>:<port>"; these prefixes
         // are the contract between filterchain.rs and engine.rs.
-        assert_eq!(v["filter.graph"]["inputs"][0], "gate:in_l");
+        assert_eq!(v["filter.graph"]["inputs"][0], "inl:In");
         assert_eq!(v["filter.graph"]["outputs"][0], "eq:out_l");
     }
 
@@ -357,5 +375,41 @@ mod tests {
         let err = CString::new("has\0nul").unwrap_err();
         let module_err: ModuleError = err.into();
         assert!(matches!(module_err, ModuleError::BadArgs(_)));
+    }
+    /// Each channel must reach both mixers, and each mixer one side of the
+    /// gate, or mono could only ever be half a mix.
+    #[test]
+    fn mono_switch_feeds_both_channels_to_both_sides() {
+        let v = parse(&hardware_strip_args("lm.strip.1", "Mic", "alsa_input.usb-foo"));
+        let links: Vec<(String, String)> = v["filter.graph"]["links"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|l| (l["output"].as_str().unwrap().into(), l["input"].as_str().unwrap().into()))
+            .collect();
+        let has = |o: &str, i: &str| links.iter().any(|(a, b)| a == o && b == i);
+        for (src, port) in [("inl:Out", "In 1"), ("inr:Out", "In 2")] {
+            assert!(has(src, &format!("monol:{port}")), "{src} -> monol");
+            assert!(has(src, &format!("monor:{port}")), "{src} -> monor");
+        }
+        assert!(has("monol:Out", "gate:in_l"));
+        assert!(has("monor:Out", "gate:in_r"));
+    }
+
+    #[test]
+    fn strips_start_in_stereo() {
+        let v = parse(&virtual_strip_args("lm.strip.6", "System", false));
+        let nodes = v["filter.graph"]["nodes"].as_array().unwrap();
+        let ctl = |name: &str| nodes.iter().find(|n| n["name"] == name).unwrap()["control"].clone();
+        assert_eq!(ctl("monol"), json!({ "Gain 1": 1.0, "Gain 2": 0.0 }));
+        assert_eq!(ctl("monor"), json!({ "Gain 1": 0.0, "Gain 2": 1.0 }));
+    }
+
+    #[test]
+    fn mono_gains_average_the_channels() {
+        let g = mono_gains(true);
+        assert!(g.iter().all(|(_, v)| *v == 0.5), "{g:?}");
+        let stereo = mono_gains(false);
+        assert_eq!(stereo, [("monol:Gain 1", 1.0), ("monol:Gain 2", 0.0), ("monor:Gain 1", 0.0), ("monor:Gain 2", 1.0)]);
     }
 }

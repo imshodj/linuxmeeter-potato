@@ -21,6 +21,7 @@ export interface Ipc {
   setGain(target: Target, db: number): Promise<void>;
   setMute(target: Target, mute: boolean): Promise<void>;
   setSolo(stripId: number, solo: boolean): Promise<void>;
+  setMono(stripId: number, mono: boolean): Promise<void>;
   setRoute(stripId: number, bus: BusId, on: boolean): Promise<void>;
   setGateParams(stripId: number, params: GateParams): Promise<void>;
   setCompParams(stripId: number, params: CompParams): Promise<void>;
@@ -63,6 +64,7 @@ function tauriIpc(): Ipc {
     setGain: (target, db) => invoke("set_gain", { target, db }),
     setMute: (target, mute) => invoke("set_mute", { target, mute }),
     setSolo: (stripId, solo) => invoke("set_solo", { stripId, solo }),
+    setMono: (stripId, mono) => invoke("set_mono", { stripId, mono }),
     setRoute: (stripId, bus, on) => invoke("set_route", { stripId, bus, on }),
     setGateParams: (stripId, params) => invoke("set_gate_params", { stripId, params }),
     setCompParams: (stripId, params) => invoke("set_comp_params", { stripId, params }),

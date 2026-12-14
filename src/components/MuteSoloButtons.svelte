@@ -4,14 +4,25 @@
     onmute: (on: boolean) => void;
     solo?: boolean;
     onsolo?: (on: boolean) => void;
+    mono?: boolean;
+    onmono?: (on: boolean) => void;
   }
-  let { mute, onmute, solo, onsolo }: Props = $props();
+  let { mute, onmute, solo, onsolo, mono, onmono }: Props = $props();
 </script>
 
 <div class="ms">
   <button class="msbtn m" class:active={mute} aria-pressed={mute} onclick={() => onmute(!mute)}>M</button>
   {#if onsolo}
     <button class="msbtn s" class:active={solo} aria-pressed={solo} onclick={() => onsolo?.(!solo)}>S</button>
+  {/if}
+  {#if onmono}
+    <button
+      class="msbtn mono"
+      class:active={mono}
+      aria-pressed={mono}
+      title="Mono: mix left and right together"
+      onclick={() => onmono?.(!mono)}>MONO</button
+    >
   {/if}
 </div>
 
@@ -44,6 +55,15 @@
     background: var(--solo);
     color: var(--on-solo);
     border-color: var(--solo);
+  }
+  .msbtn.mono {
+    flex: 1.4;
+    padding: 0;
+  }
+  .msbtn.mono.active {
+    background: var(--accent-glow);
+    color: var(--accent);
+    border-color: var(--accent);
   }
   :global([data-touch]) .msbtn {
     height: 44px;

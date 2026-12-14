@@ -164,6 +164,10 @@ pub struct StripState {
     pub gain_db: f32,
     pub mute: bool,
     pub solo: bool,
+    /// Downmix the input to mono (L+R)/2 on both sides, before the DSP.
+    /// `default` so profiles written before it existed still load.
+    #[serde(default)]
+    pub mono: bool,
     pub routes: BTreeMap<BusId, bool>,
     pub gate: GateParams,
     pub comp: CompParams,
@@ -274,6 +278,7 @@ pub enum EngineCommand {
     SetGain { target: Target, db: f32 },
     SetMute { target: Target, mute: bool },
     SetSolo { strip: StripId, solo: bool },
+    SetMono { strip: StripId, mono: bool },
     SetRoute { strip: StripId, bus: BusId, on: bool },
     SetGateParams { strip: StripId, params: GateParams },
     SetCompParams { strip: StripId, params: CompParams },
@@ -323,6 +328,7 @@ mod tests {
             gain_db: 0.0,
             mute: false,
             solo: false,
+            mono: false,
             routes: BusId::ALL.iter().map(|b| (*b, false)).collect(),
             gate: GateParams::default(),
             comp: CompParams::default(),
@@ -428,7 +434,7 @@ mod tests {
         assert!(json.get("profile_name").is_none(), "snake_case would break the frontend");
 
         let s = &json["strips"][0];
-        for key in ["hwKey", "gainDb", "kind", "routes", "gate", "comp", "eq"] {
+        for key in ["hwKey", "gainDb", "kind", "mono", "routes", "gate", "comp", "eq"] {
             assert!(s.get(key).is_some(), "strip is missing {key}");
         }
         assert!(json["buses"][0].get("targetHwKey").is_some());

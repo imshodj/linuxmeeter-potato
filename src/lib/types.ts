@@ -56,6 +56,8 @@ export interface StripState {
   gainDb: number;
   mute: boolean;
   solo: boolean;
+  /** Input downmixed to mono, (L+R)/2 on both sides. */
+  mono: boolean;
   routes: Record<BusId, boolean>;
   gate: GateParams;
   comp: CompParams;

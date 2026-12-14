@@ -212,6 +212,14 @@ Eight EQ bands per strip, split by owner: **bands 0–3** are the user-facing EQ
 
 Buses carry the same `EqParams` (EQ → limiter) with bands 4–7 left flat.
 
+### Mono switch
+
+Input strips run **mono switch → gate → comp → EQ**. The switch is two builtin
+`mixer` nodes (`monol`, `monor`) fed by both channels through `copy` nodes (`inl`,
+`inr`), because a filter-chain graph input maps to exactly one port. Stereo is
+gains 1/0 and 0/1; mono is 0.5 on all four (`filterchain::mono_gains`), written as
+`monol:Gain 1` etc. Props like any other control.
+
 ### Persistence
 
 TOML under `~/.config/linuxmeeter/`: `config.toml` (last profile) and

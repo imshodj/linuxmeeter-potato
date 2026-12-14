@@ -125,6 +125,12 @@ class MixerStore {
     void ipc.setSolo(stripId, solo);
   }
 
+  setMono(stripId: number, mono: boolean): void {
+    const s = this.strip(stripId);
+    if (s) s.mono = mono;
+    void ipc.setMono(stripId, mono);
+  }
+
   setRoute(stripId: number, bus: BusId, on: boolean): void {
     const s = this.strip(stripId);
     if (s) s.routes[bus] = on;

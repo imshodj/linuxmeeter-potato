@@ -63,14 +63,14 @@ const state: AppState = {
   profileName: "Default",
   takeDefaultOutput: false,
   strips: [
-    { id: 1, kind: "hardware", label: "Mic", hwKey: "alsa_input.usb-ZOOM_Corporation_UAC-2", online: true, gainDb: -4, mute: false, solo: false, routes: routes(["A2", "B1"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq() },
-    { id: 2, kind: "hardware", label: "Line In", hwKey: "alsa_input.pci-0000_31_00.4.analog-stereo", online: true, gainDb: -12, mute: false, solo: false, routes: routes(["A1"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq() },
-    { id: 3, kind: "hardware", label: "Webcam", hwKey: "alsa_input.usb-046d_HD_Pro_Webcam_C920", online: true, gainDb: -8, mute: true, solo: false, routes: routes(["B2"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq() },
-    { id: 4, kind: "hardware", label: "Input 4", hwKey: null, online: false, gainDb: 0, mute: false, solo: false, routes: routes([]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq() },
-    { id: 5, kind: "hardware", label: "Input 5", hwKey: null, online: false, gainDb: 0, mute: false, solo: false, routes: routes([]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq() },
-    { id: 6, kind: "virtual", label: "System", hwKey: null, online: true, gainDb: 0, mute: false, solo: false, routes: routes(["A1", "A2"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq() },
-    { id: 7, kind: "virtual", label: "Music", hwKey: null, online: true, gainDb: -3.2, mute: false, solo: false, routes: routes(["A1", "A2", "B1"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq() },
-    { id: 8, kind: "virtual", label: "Chat", hwKey: null, online: true, gainDb: -6, mute: false, solo: false, routes: routes(["A2", "B1"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq() },
+    { id: 1, kind: "hardware", label: "Mic", hwKey: "alsa_input.usb-ZOOM_Corporation_UAC-2", online: true, gainDb: -4, mute: false, solo: false, mono: false, routes: routes(["A2", "B1"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq() },
+    { id: 2, kind: "hardware", label: "Line In", hwKey: "alsa_input.pci-0000_31_00.4.analog-stereo", online: true, gainDb: -12, mute: false, solo: false, mono: false, routes: routes(["A1"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq() },
+    { id: 3, kind: "hardware", label: "Webcam", hwKey: "alsa_input.usb-046d_HD_Pro_Webcam_C920", online: true, gainDb: -8, mute: true, solo: false, mono: false, routes: routes(["B2"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq() },
+    { id: 4, kind: "hardware", label: "Input 4", hwKey: null, online: false, gainDb: 0, mute: false, solo: false, mono: false, routes: routes([]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq() },
+    { id: 5, kind: "hardware", label: "Input 5", hwKey: null, online: false, gainDb: 0, mute: false, solo: false, mono: false, routes: routes([]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq() },
+    { id: 6, kind: "virtual", label: "System", hwKey: null, online: true, gainDb: 0, mute: false, solo: false, mono: false, routes: routes(["A1", "A2"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq() },
+    { id: 7, kind: "virtual", label: "Music", hwKey: null, online: true, gainDb: -3.2, mute: false, solo: false, mono: false, routes: routes(["A1", "A2", "B1"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq() },
+    { id: 8, kind: "virtual", label: "Chat", hwKey: null, online: true, gainDb: -6, mute: false, solo: false, mono: false, routes: routes(["A2", "B1"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq() },
   ],
   buses: [
     { id: "A1", label: "Speakers", targetHwKey: "alsa_output.pci-0000_2f_00.1.hdmi-stereo", online: true, gainDb: 0, mute: false, limiter: defaultLimiter(), eq: defaultEq() },
@@ -166,6 +166,11 @@ export const mockIpc: Ipc = {
   setSolo: (stripId, solo) => {
     const s = findStrip(stripId);
     if (s) s.solo = solo;
+    return Promise.resolve();
+  },
+  setMono: (stripId, mono) => {
+    const s = findStrip(stripId);
+    if (s) s.mono = mono;
     return Promise.resolve();
   },
   setRoute: (stripId, bus, on) => {

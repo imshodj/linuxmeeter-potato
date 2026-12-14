@@ -115,6 +115,8 @@
     onmute={(on) => mixer.setMute({ strip: strip.id }, on)}
     solo={strip.solo}
     onsolo={(on) => mixer.setSolo(strip.id, on)}
+    mono={strip.mono}
+    onmono={(on) => mixer.setMono(strip.id, on)}
   />
 </div>
 

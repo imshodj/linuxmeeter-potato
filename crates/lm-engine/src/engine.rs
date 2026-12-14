@@ -174,6 +174,7 @@ impl Engine {
                 gain_db: 0.0,
                 mute: false,
                 solo: false,
+                mono: false,
                 routes: routes(&[BusId::B1]),
                 gate: GateParams::default(),
                 comp: CompParams::default(),
@@ -191,6 +192,7 @@ impl Engine {
                 gain_db: 0.0,
                 mute: false,
                 solo: false,
+                mono: false,
                 routes: routes(&on),
                 gate: GateParams::default(),
                 comp: CompParams::default(),
@@ -394,6 +396,11 @@ impl Engine {
         self.set_props(&strip.control_node(), &params::filter_params(&pairs));
     }
 
+    fn apply_mono(&self, strip: &StripState) {
+        let pairs = crate::filterchain::mono_gains(strip.mono);
+        self.set_props(&strip.control_node(), &params::filter_params(&pairs));
+    }
+
     fn apply_limiter(&self, bus: &BusState) {
         let l = &bus.limiter;
         let pairs: Vec<(&str, f32)> = vec![
@@ -423,6 +430,7 @@ impl Engine {
     fn apply_all_for(&self, node_name: &str) {
         if let Some(s) = self.app.strips.iter().find(|s| s.control_node() == node_name) {
             self.apply_gain(Target::Strip { strip: s.id });
+            self.apply_mono(s);
             self.apply_gate(s);
             self.apply_comp(s);
             self.apply_eq(Target::Strip { strip: s.id });
@@ -480,6 +488,15 @@ impl Engine {
                     s.solo = solo;
                 }
                 self.apply_strip_mutes();
+                self.send_state();
+            }
+            EngineCommand::SetMono { strip, mono } => {
+                if let Some(s) = self.app.strips.iter_mut().find(|s| s.id == strip) {
+                    s.mono = mono;
+                }
+                if let Some(s) = self.app.strips.iter().find(|s| s.id == strip) {
+                    self.apply_mono(s);
+                }
                 self.send_state();
             }
             EngineCommand::SetRoute { strip, bus, on } => {

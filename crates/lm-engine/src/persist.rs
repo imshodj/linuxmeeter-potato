@@ -174,6 +174,7 @@ fn blank_strip(id: u32, kind: StripKind, label: &str) -> StripState {
         gain_db: 0.0,
         mute: false,
         solo: false,
+        mono: false,
         routes: BusId::ALL.iter().map(|b| (*b, false)).collect(),
         gate: GateParams::default(),
         comp: CompParams::default(),
@@ -210,6 +211,7 @@ mod tests {
             gain_db: -6.0,
             mute: false,
             solo: false,
+            mono: false,
             routes: routes(&[BusId::A1]),
             gate: GateParams::default(),
             comp: Default::default(),
@@ -367,6 +369,7 @@ releaseMs = 50.0
         let mut back: Profile = toml::from_str(OLD).expect("eq must be #[serde(default)]");
         assert_eq!(back.strips[0].label, "System");
         assert_eq!(back.strips[0].gain_db, -6.0);
+        assert!(!back.strips[0].mono, "profiles from before MONO load in stereo");
         sanitize(&mut back);
         assert_eq!(back.strips[0].eq.bands.len(), 8, "defaults then migration give a full band set");
         assert_eq!(back.buses[0].eq, EqParams::default(), "buses gained their EQ later still");

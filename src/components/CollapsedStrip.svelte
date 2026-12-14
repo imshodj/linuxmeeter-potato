@@ -28,6 +28,7 @@
   {/if}
   {#if strip.mute}<span class="flag m" title="Muted">M</span>{/if}
   {#if strip.solo}<span class="flag s" title="Solo">S</span>{/if}
+  {#if strip.mono}<span class="flag mono" title="Mono">MO</span>{/if}
 </div>
 
 <style>
@@ -93,6 +94,11 @@
   .flag.s {
     background: var(--solo);
     color: var(--on-solo);
+  }
+  .flag.mono {
+    font-size: 9px;
+    color: var(--accent);
+    border: 1px solid var(--accent);
   }
   :global([data-touch]) .mini {
     width: 48px;

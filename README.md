@@ -19,6 +19,8 @@ OBS, or any recorder can use.
 - Multi-touch: move several faders, knobs and buttons at once, plus a TOUCH
   layout with finger-sized controls
 - Inputs that collapse to a slim bar, one at a time or all the unused ones at once
+- A MONO button on every input that mixes left and right together, saved with
+  the rest of your settings
 - EQ on every output (A1–A5, B1–B3), ahead of its limiter
 - A BACKUP panel: save all your settings under a name and restore them live,
   without dropping calls or recordings. Each backup is one file in

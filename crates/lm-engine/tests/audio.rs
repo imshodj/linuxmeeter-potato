@@ -196,7 +196,11 @@ impl Rig {
     }
 
     fn tone(&mut self, name: &str, freq: f32, amplitude: f32) {
-        self.tones.push(Tone::new(self.core.clone(), name, freq, amplitude));
+        self.tones.push(Tone::new(self.core.clone(), name, freq, amplitude, 1.0));
+    }
+
+    fn tone_left_only(&mut self, name: &str, freq: f32, amplitude: f32) {
+        self.tones.push(Tone::new(self.core.clone(), name, freq, amplitude, 0.0));
     }
 
     fn set_props(&self, node_name: &str, bytes: &[u8]) {
@@ -264,7 +268,9 @@ struct Tone {
 }
 
 impl Tone {
-    fn new(core: CoreRc, name: &str, freq: f32, amplitude: f32) -> Self {
+    /// `right` scales the right channel against the left: 1.0 for a centered
+    /// tone, 0.0 for one that plays on the left only.
+    fn new(core: CoreRc, name: &str, freq: f32, amplitude: f32, right: f32) -> Self {
         let props = properties! {
             *pipewire::keys::MEDIA_TYPE => "Audio",
             *pipewire::keys::MEDIA_CATEGORY => "Playback",
@@ -291,9 +297,8 @@ impl Tone {
                     if *phase > std::f32::consts::TAU {
                         *phase -= std::f32::consts::TAU;
                     }
-                    let bytes = v.to_ne_bytes();
-                    slice[f * STRIDE..f * STRIDE + 4].copy_from_slice(&bytes);
-                    slice[f * STRIDE + 4..f * STRIDE + 8].copy_from_slice(&bytes);
+                    slice[f * STRIDE..f * STRIDE + 4].copy_from_slice(&v.to_ne_bytes());
+                    slice[f * STRIDE + 4..f * STRIDE + 8].copy_from_slice(&(v * right).to_ne_bytes());
                 }
                 let chunk = data.chunk_mut();
                 *chunk.offset_mut() = 0;
@@ -346,6 +351,7 @@ fn strip(id: u32) -> StripState {
         gain_db: 0.0,
         mute: false,
         solo: false,
+        mono: false,
         routes: Default::default(),
         gate: Default::default(),
         comp: Default::default(),
@@ -383,6 +389,11 @@ fn make_transparent(rig: &Rig, control_node: &str) {
 /// Build the production signal path: tone -> strip (gate/comp/eq) -> A1
 /// (limiter) -> null sink, with meter taps on the strip and bus outputs.
 fn full_chain(amplitude: f32) -> (Rig, Arc<MeterAccum>, Arc<MeterAccum>, StripState, BusState) {
+    full_chain_with(amplitude, false)
+}
+
+/// [`full_chain`], optionally with the tone on the left channel only.
+fn full_chain_with(amplitude: f32, left_only: bool) -> (Rig, Arc<MeterAccum>, Arc<MeterAccum>, StripState, BusState) {
     let mut rig = Rig::new();
     let s = strip(1);
     let b = bus_a1();
@@ -393,7 +404,11 @@ fn full_chain(amplitude: f32) -> (Rig, Arc<MeterAccum>, Arc<MeterAccum>, StripSt
     rig.load(&bus_args(&b.node_base(), &b.label, b.target_hw_key.as_deref()));
     rig.settle(400);
 
-    rig.tone("lm.test.tone", 1000.0, amplitude);
+    if left_only {
+        rig.tone_left_only("lm.test.tone", 1000.0, amplitude);
+    } else {
+        rig.tone("lm.test.tone", 1000.0, amplitude);
+    }
     rig.settle(200);
 
     rig.route("lm.test.tone", &s.node_base(), true);
@@ -533,6 +548,30 @@ fn strip_gain_moves_the_metered_level_by_the_requested_db() {
         (delta - 12.0).abs() < 1.5,
         "asked for -12 dB, meter moved {delta:.2} dB ({before:.2} -> {after:.2})"
     );
+}
+
+/// MONO: a left-only source must stay on the left in stereo, and come out
+/// of both sides at half level (−6 dB) once the strip is switched to mono.
+#[test]
+#[ignore = "requires a PipeWire daemon; run with `make test-audio`"]
+fn mono_sends_a_left_only_source_to_both_sides() {
+    let (rig, strip_meter, _bus_meter, s, _b) = full_chain_with(0.5, true);
+
+    let [l, r, ..] = rig.measure(&strip_meter, 500);
+    assert!((l - -6.02).abs() < 1.0, "stereo left should be -6 dBFS, got {l:.2}");
+    assert!(r < -60.0, "stereo right should be silent, got {r:.2}");
+
+    rig.set_props(&s.control_node(), &params::filter_params(&lm_engine::filterchain::mono_gains(true)));
+    rig.settle(300);
+    let [l, r, ..] = rig.measure(&strip_meter, 500);
+    for (side, v) in [("left", l), ("right", r)] {
+        assert!((v - -12.04).abs() < 1.0, "mono {side} should be -12 dBFS, got {v:.2}");
+    }
+
+    rig.set_props(&s.control_node(), &params::filter_params(&lm_engine::filterchain::mono_gains(false)));
+    rig.settle(300);
+    let [l, r, ..] = rig.measure(&strip_meter, 500);
+    assert!(l > -7.0 && r < -60.0, "back to stereo should restore L-only, got {l:.2} / {r:.2}");
 }
 
 /// Mute must actually silence the audio, not just grey out a button.
