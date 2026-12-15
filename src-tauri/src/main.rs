@@ -106,6 +106,16 @@ fn set_default_output(data: tauri::State<AppData>, on: bool) -> Result<(), Strin
     send(&data, EngineCommand::SetDefaultOutput { on })
 }
 
+#[tauri::command]
+fn set_fx(data: tauri::State<AppData>, target: Target, on: bool) -> Result<(), String> {
+    send(&data, EngineCommand::SetFx { target, on })
+}
+
+#[tauri::command]
+fn show_fx(data: tauri::State<AppData>, target: Target) -> Result<(), String> {
+    send(&data, EngineCommand::ShowFx { target })
+}
+
 /// Set by [`repair`]; the exit handler then starts over instead of ending.
 static RESTART: AtomicBool = AtomicBool::new(false);
 
@@ -318,6 +328,8 @@ fn main() {
             set_strip_device,
             set_bus_target,
             set_default_output,
+            set_fx,
+            show_fx,
             get_autostart,
             set_autostart,
             repair,

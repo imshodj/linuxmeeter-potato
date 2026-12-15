@@ -83,6 +83,8 @@ export interface StripState {
   eq: EqParams;
   denoise: DenoiseParams;
   deess: DeessParams;
+  /** Plugin rack (Carla) after the strip's DSP, before the routing matrix. */
+  fx: boolean;
 }
 
 export interface BusState {
@@ -94,6 +96,8 @@ export interface BusState {
   mute: boolean;
   limiter: LimiterParams;
   eq: EqParams;
+  /** Plugin rack (Carla) on the bus input, before its EQ and limiter. */
+  fx: boolean;
 }
 
 export interface DeviceInfo {
@@ -113,7 +117,18 @@ export interface AppState {
   takeDefaultOutput: boolean;
   /** The RNNoise plugin is installed, so hardware strips can use DENOISE. */
   denoiseAvailable: boolean;
+  /** Carla, the plugin host behind FX, is installed. */
+  fxAvailable: boolean;
+  /** Switched-on plugin racks, keyed by rack node name (see fxNode). */
+  fxStatus: Record<string, FxStatus>;
 }
+
+/** starting: Carla is loading and audio bypasses the rack for now. */
+export type FxStatus = "starting" | "running" | "failed";
+
+/** Node name of a strip's or bus's plugin rack, as lm-protocol names it. */
+export const fxNode = (t: { strip: number } | { bus: BusId }): string =>
+  "strip" in t ? `lm.fx.s${t.strip}` : `lm.fx.${t.bus.toLowerCase()}`;
 
 /** One batched meter update, ~30/s. Channel layout: [peakL, peakR, rmsL, rmsR] in dBFS. */
 export interface MeterFrame {

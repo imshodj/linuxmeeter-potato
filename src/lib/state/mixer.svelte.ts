@@ -4,7 +4,7 @@
  * backend. Continuous controls (fader drags) throttle IPC to one call per
  * animation frame, with a guaranteed final send.
  */
-import type { AppState, BusId, BusState, CompParams, DeessParams, DenoiseParams, DeviceInfo, EqParams, GateParams, LimiterParams, StripState } from "../types";
+import type { AppState, BusId, BusState, CompParams, DeessParams, DenoiseParams, DeviceInfo, EqParams, FxStatus, GateParams, LimiterParams, StripState } from "../types";
 import { ipc, type Target } from "../ipc";
 import { ingestFrame } from "./meters";
 
@@ -16,6 +16,9 @@ class MixerStore {
   takeDefaultOutput = $state(false);
   /** RNNoise is installed: hardware strips can use AI DENOISE. */
   denoiseAvailable = $state(false);
+  /** Carla is installed: strips and buses can host plugins (FX). */
+  fxAvailable = $state(false);
+  fxStatus = $state<Record<string, FxStatus>>({});
   ready = $state(false);
   error = $state<string | null>(null);
 
@@ -73,6 +76,8 @@ class MixerStore {
     this.profileName = s.profileName;
     this.takeDefaultOutput = s.takeDefaultOutput;
     this.denoiseAvailable = s.denoiseAvailable ?? false;
+    this.fxAvailable = s.fxAvailable ?? false;
+    this.fxStatus = s.fxStatus ?? {};
   }
 
   #find(t: Target): StripState | BusState | undefined {
@@ -156,6 +161,18 @@ class MixerStore {
     const s = this.strip(stripId);
     if (s) s.denoise = params;
     void ipc.setDenoiseParams(stripId, params);
+  }
+
+  setFx(target: Target, on: boolean): void {
+    const o = this.#find(target);
+    if (o) o.fx = on;
+    void ipc.setFx(target, on);
+  }
+
+  showFx(target: Target): void {
+    const o = this.#find(target);
+    if (o) o.fx = true;
+    void ipc.showFx(target);
   }
 
   setDeessParams(stripId: number, params: DeessParams): void {

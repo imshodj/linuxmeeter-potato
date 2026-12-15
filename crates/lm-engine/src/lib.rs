@@ -7,8 +7,10 @@
 pub mod backup;
 pub mod engine;
 pub mod filterchain;
+pub mod fx;
 pub mod links;
 pub mod meter;
+pub mod osc;
 pub mod params;
 pub mod persist;
 pub mod registry;

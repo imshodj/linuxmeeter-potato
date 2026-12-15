@@ -101,6 +101,12 @@ pub mod parse {
             "out" => PortDirection::Out,
             _ => return None,
         };
+        // Only audio ports take part in routing. JACK clients such as the
+        // plugin racks also have MIDI ports ("8 bit raw midi"), which would
+        // otherwise throw off the port-count pairing in `match_ports`.
+        if props.get("format.dsp").is_some_and(|f| !f.contains("audio")) {
+            return None;
+        }
         Some(PortInfo {
             id,
             node_id,

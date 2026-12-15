@@ -66,12 +66,20 @@
       onchange={(v) => mixer.setLimiterParams(bus.id, { ...bus.limiter, thresholdDb: v, enabled: true })}
       onenabledchange={(on) => mixer.setLimiterParams(bus.id, { ...bus.limiter, enabled: on })}
     />
-    <PanelButton
-      label="EQ"
-      title="Open equalizer"
-      active={bus.eq.enabled}
-      onclick={() => (ui.eqTarget = { bus: bus.id })}
-    />
+    <div class="panelbtns">
+      <PanelButton
+        label="EQ"
+        title="Open equalizer"
+        active={bus.eq.enabled}
+        onclick={() => (ui.eqTarget = { bus: bus.id })}
+      />
+      <PanelButton
+        label="FX"
+        title="Plugins (VST3, LV2…) on this bus"
+        active={bus.fx}
+        onclick={() => (ui.fxTarget = { bus: bus.id })}
+      />
+    </div>
   </div>
 
   <MuteSoloButtons mute={bus.mute} onmute={(on) => mixer.setMute({ bus: bus.id }, on)} />
@@ -111,6 +119,15 @@
     display: flex;
     justify-content: center;
     gap: 8px;
+  }
+  .panelbtns {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  :global([data-touch]) .panelbtns {
+    flex-direction: row;
+    gap: 5px;
   }
   :global([data-touch]) .strip {
     gap: 8px;

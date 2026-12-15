@@ -16,7 +16,7 @@
   }
   function onkeydown(e: KeyboardEvent) {
     // An EQ/dynamics panel opened on top takes Escape first.
-    if (e.key === "Escape" && ui.eqTarget === null && ui.dynStrip === null) close();
+    if (e.key === "Escape" && ui.eqTarget === null && ui.dynStrip === null && ui.fxTarget === null) close();
   }
 </script>
 

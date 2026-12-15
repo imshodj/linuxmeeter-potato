@@ -219,6 +219,10 @@ pub struct StripState {
     pub denoise: DenoiseParams,
     #[serde(default)]
     pub deess: DeessParams,
+    /// Plugin rack (VST3/LV2/CLAP… hosted by Carla) inserted after the
+    /// strip's own DSP, before the routing matrix.
+    #[serde(default)]
+    pub fx: bool,
 }
 
 impl StripState {
@@ -239,6 +243,11 @@ impl StripState {
     pub fn out_node(&self) -> String {
         format!("{}.out", self.node_base())
     }
+
+    /// The strip's plugin rack: an external JACK client of this name.
+    pub fn fx_node(&self) -> String {
+        format!("lm.fx.s{}", self.id)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -256,6 +265,9 @@ pub struct BusState {
     /// `default` so profiles written before it existed still load.
     #[serde(default)]
     pub eq: EqParams,
+    /// Plugin rack inserted on the bus input, before its EQ and limiter.
+    #[serde(default)]
+    pub fx: bool,
 }
 
 impl BusState {
@@ -266,6 +278,11 @@ impl BusState {
     /// Mix-input node (also carries Props for gain/mute/EQ/limiter).
     pub fn in_node(&self) -> String {
         format!("{}.in", self.node_base())
+    }
+
+    /// The bus's plugin rack: an external JACK client of this name.
+    pub fn fx_node(&self) -> String {
+        format!("lm.fx.{}", format!("{:?}", self.id).to_lowercase())
     }
 
     /// Node whose output ports carry the post-limiter signal (meter tap point).
@@ -300,6 +317,24 @@ pub struct AppState {
     /// The RNNoise plugin was found, so hardware strips can use DENOISE.
     #[serde(default)]
     pub denoise_available: bool,
+    /// Whether Carla (the plugin host behind FX) is installed.
+    #[serde(default)]
+    pub fx_available: bool,
+    /// Plugin racks that are switched on, by `fx_node()` name.
+    #[serde(default)]
+    pub fx_status: BTreeMap<String, FxStatus>,
+}
+
+/// Where a switched-on plugin rack is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FxStatus {
+    /// Carla is starting, or its ports are not there yet: audio bypasses it.
+    Starting,
+    /// Audio flows through the rack.
+    Running,
+    /// Carla could not be started (not installed, or it quit).
+    Failed,
 }
 
 /// One batched meter update, ~30/s. Channel layout: [peakL, peakR, rmsL, rmsR]
@@ -347,6 +382,11 @@ pub enum EngineCommand {
     /// in the webview, so a mixer sitting in the tray stops paying for meters
     /// nobody can see. Audio is unaffected either way.
     SetMetersEnabled { on: bool },
+    /// Switch the plugin rack on a strip or bus on (start Carla and route
+    /// through it) or off (save the rack and close Carla).
+    SetFx { target: Target, on: bool },
+    /// Show the plugin rack's window, switching the rack on if it is off.
+    ShowFx { target: Target },
     /// Reply with the mixer as it is right now. `State` events lag behind it:
     /// gain and DSP changes do not send one. No reply until the graph is built.
     #[serde(skip)]
@@ -386,6 +426,7 @@ mod tests {
             eq: EqParams::default(),
             denoise: Default::default(),
             deess: Default::default(),
+            fx: false,
         }
     }
 
@@ -399,6 +440,7 @@ mod tests {
             mute: false,
             limiter: LimiterParams::default(),
             eq: EqParams::default(),
+            fx: false,
         }
     }
 
@@ -434,6 +476,23 @@ mod tests {
         assert_eq!(bus(BusId::A1, Some("alsa_output.hdmi")).tap_node(), "lm.bus.a1.out");
         assert_eq!(bus(BusId::B1, None).tap_node(), "lm.bus.b1");
         assert_eq!(bus(BusId::A1, Some("x")).in_node(), "lm.bus.a1.in");
+    }
+
+    /// Carla registers under exactly this JACK client name, and the routes
+    /// look the rack up by it.
+    #[test]
+    fn fx_rack_names_are_per_strip_and_bus() {
+        assert_eq!(strip(3, StripKind::Hardware).fx_node(), "lm.fx.s3");
+        assert_eq!(bus(BusId::B2, None).fx_node(), "lm.fx.b2");
+    }
+
+    /// Profiles written before FX existed still load, with the rack off.
+    #[test]
+    fn fx_defaults_off_in_old_profiles() {
+        let mut v = serde_json::to_value(strip(1, StripKind::Virtual)).unwrap();
+        v.as_object_mut().unwrap().remove("fx");
+        let s: StripState = serde_json::from_value(v).unwrap();
+        assert!(!s.fx);
     }
 
     #[test]
@@ -480,6 +539,8 @@ mod tests {
             profile_name: "Default".into(),
             take_default_output: true,
             denoise_available: true,
+            fx_available: true,
+            fx_status: [("lm.fx.s1".to_string(), FxStatus::Running)].into(),
         })
         .expect("serialize");
 
@@ -487,9 +548,11 @@ mod tests {
         assert!(json.get("takeDefaultOutput").is_some());
         assert!(json.get("denoiseAvailable").is_some());
         assert!(json.get("profile_name").is_none(), "snake_case would break the frontend");
+        assert_eq!(json["fxAvailable"], true);
+        assert_eq!(json["fxStatus"]["lm.fx.s1"], "running");
 
         let s = &json["strips"][0];
-        for key in ["hwKey", "gainDb", "kind", "mono", "routes", "gate", "comp", "eq", "denoise", "deess"] {
+        for key in ["hwKey", "gainDb", "kind", "mono", "routes", "gate", "comp", "eq", "denoise", "deess", "fx"] {
             assert!(s.get(key).is_some(), "strip is missing {key}");
         }
         assert!(json["buses"][0].get("targetHwKey").is_some());
@@ -567,6 +630,8 @@ mod tests {
             EngineCommand::SetEqParams { target: Target::Bus { bus: BusId::B1 }, params: EqParams::default() },
             EngineCommand::SetDefaultOutput { on: true },
             EngineCommand::SetMetersEnabled { on: false },
+            EngineCommand::SetFx { target: Target::Strip { strip: 1 }, on: true },
+            EngineCommand::ShowFx { target: Target::Bus { bus: BusId::A1 } },
             EngineCommand::Shutdown,
         ];
         for cmd in cmds {

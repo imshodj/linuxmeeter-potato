@@ -158,6 +158,7 @@ pub fn fill_potato_layout(strips: &mut Vec<StripState>, buses: &mut Vec<BusState
                 mute: false,
                 limiter: LimiterParams::default(),
                 eq: EqParams::default(),
+                fx: false,
             });
         }
     }
@@ -181,6 +182,7 @@ fn blank_strip(id: u32, kind: StripKind, label: &str) -> StripState {
         eq: EqParams::default(),
         denoise: Default::default(),
         deess: Default::default(),
+        fx: false,
     }
 }
 
@@ -220,6 +222,7 @@ mod tests {
             eq: EqParams::default(),
             denoise: Default::default(),
             deess: Default::default(),
+            fx: false,
         }
     }
 
@@ -236,6 +239,7 @@ mod tests {
                 mute: false,
                 limiter: LimiterParams::default(),
                 eq: EqParams::default(),
+                fx: false,
             }],
         }
     }

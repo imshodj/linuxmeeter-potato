@@ -12,7 +12,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use lm_protocol::{
-    AppState, BusId, BusState, CompParams, DeviceInfo, EngineCommand, EngineEvent, EqParams,
+    AppState, BusId, BusState, CompParams, DeviceInfo, EngineCommand, EngineEvent, EqParams, FxStatus,
     GateParams, LimiterParams, StripId, StripKind, StripState, Target,
 };
 use pipewire::context::ContextRc;
@@ -24,6 +24,7 @@ use pipewire::proxy::Listener as ProxyListener;
 use pipewire::types::ObjectType;
 
 use crate::filterchain::{bus_args, hardware_strip_args, virtual_strip_args, LoadedModule};
+use crate::fx::FxHost;
 use crate::links::LinkManager;
 use crate::meter::MeterTap;
 use crate::params;
@@ -75,6 +76,10 @@ struct Engine {
     meters_on: bool,
     /// Path of the RNNoise LADSPA plugin, if installed (DENOISE).
     rnnoise: Option<String>,
+    /// Running plugin racks, by `fx_node()` name.
+    fx_hosts: HashMap<String, FxHost>,
+    /// Racks that are switched on but whose Carla quit or never started.
+    fx_failed: HashSet<String>,
 }
 
 impl Engine {
@@ -183,6 +188,7 @@ impl Engine {
                 eq: EqParams::default(),
                 denoise: Default::default(),
                 deess: Default::default(),
+                fx: false,
             });
             next_id += 1;
         }
@@ -203,6 +209,7 @@ impl Engine {
                 eq: EqParams::default(),
                 denoise: Default::default(),
                 deess: Default::default(),
+                fx: false,
             });
             next_id += 1;
         }
@@ -231,24 +238,11 @@ impl Engine {
             self.load_bus_module(&b);
         }
 
-        // Routing matrix.
-        for strip in &self.app.strips {
-            for (bus_id, on) in &strip.routes {
-                if *on {
-                    if let Some(b) = self.app.buses.iter().find(|b| b.id == *bus_id) {
-                        self.links.set_route(&strip.out_node(), &b.in_node(), true);
-                    }
-                }
-            }
-        }
-
-        // Meter taps (linked through the same reconciler).
+        // Meter taps (linked through the same reconciler; strip taps and the
+        // routing matrix by `sync_routes`, since a plugin rack moves them).
         for strip in &self.app.strips {
             match MeterTap::new(self.core.clone(), &format!("s{}", strip.id)) {
-                Ok(tap) => {
-                    self.links.set_route(&strip.out_node(), &tap.node_name.clone(), true);
-                    self.strip_taps.push(tap);
-                }
+                Ok(tap) => self.strip_taps.push(tap),
                 Err(e) => tracing::warn!("strip tap failed: {e}"),
             }
         }
@@ -260,6 +254,14 @@ impl Engine {
                 }
                 Err(e) => tracing::warn!("bus tap failed: {e}"),
             }
+        }
+
+        // Plugin racks that were on last time. Hidden: this may be boot.
+        let racks: Vec<(String, String)> = (self.app.strips.iter().filter(|s| s.fx).map(|s| (s.fx_node(), s.label.clone())))
+            .chain(self.app.buses.iter().filter(|b| b.fx).map(|b| (b.fx_node(), b.label.clone())))
+            .collect();
+        for (node, label) in racks {
+            self.start_fx(&node, &label, false);
         }
 
         self.built = true;
@@ -339,8 +341,155 @@ impl Engine {
     }
 
     fn reconcile(&mut self) {
+        if self.built {
+            self.sync_routes();
+        }
         let Engine { links, core, model, .. } = self;
         links.reconcile(core, model);
+        if self.built && self.refresh_fx_status() {
+            self.send_state();
+        }
+    }
+
+    // ---- plugin racks -------------------------------------------------------
+
+    /// Audio goes through a rack only once it has its stereo ports; until
+    /// then (Carla starting, crashed, being closed) the route skips it, so
+    /// switching FX on never drops the signal for longer than a relink.
+    fn fx_ready(&self, node: &str) -> bool {
+        use crate::registry::PortDirection;
+        self.model
+            .node_by_name(node)
+            .is_some_and(|n| {
+                self.model.node_ports(n.id, PortDirection::In).len() >= 2
+                    && self.model.node_ports(n.id, PortDirection::Out).len() >= 2
+            })
+    }
+
+    fn fx_live(&self, node: &str) -> bool {
+        self.fx_hosts.contains_key(node) && self.fx_ready(node)
+    }
+
+    /// Lay the routing matrix and strip meter taps over the plugin racks:
+    ///
+    /// strip.out -> [lm.fx.sN] -> [lm.fx.<bus>] -> bus.in
+    ///                         \-> strip meter tap
+    ///
+    /// Every candidate pair is set or cleared, so a rack appearing or going
+    /// away re-wires everything around it.
+    fn sync_routes(&mut self) {
+        let buses: Vec<(BusId, String, String, bool)> = self
+            .app
+            .buses
+            .iter()
+            .map(|b| (b.id, b.in_node(), b.fx_node(), b.fx && self.fx_live(&b.fx_node())))
+            .collect();
+        let strips: Vec<StripPlan> = self
+            .app
+            .strips
+            .iter()
+            .enumerate()
+            .map(|(i, s)| StripPlan {
+                out: s.out_node(),
+                fx: s.fx_node(),
+                live: s.fx && self.fx_live(&s.fx_node()),
+                tap: self.strip_taps.get(i).map(|t| t.node_name.clone()),
+                routes: s.routes.clone(),
+            })
+            .collect();
+        for (from, to, on) in plan_routes(&strips, &buses) {
+            self.links.set_route(&from, &to, on);
+        }
+    }
+
+    /// Recompute `app.fx_status`; true if it changed.
+    fn refresh_fx_status(&mut self) -> bool {
+        let on: Vec<String> = (self.app.strips.iter().filter(|s| s.fx).map(|s| s.fx_node()))
+            .chain(self.app.buses.iter().filter(|b| b.fx).map(|b| b.fx_node()))
+            .collect();
+        let status: std::collections::BTreeMap<String, FxStatus> = on
+            .into_iter()
+            .map(|node| {
+                let st = if self.fx_failed.contains(&node) || !self.fx_hosts.contains_key(&node) {
+                    FxStatus::Failed
+                } else if self.fx_ready(&node) {
+                    FxStatus::Running
+                } else {
+                    FxStatus::Starting
+                };
+                (node, st)
+            })
+            .collect();
+        let changed = status != self.app.fx_status;
+        self.app.fx_status = status;
+        changed
+    }
+
+    fn start_fx(&mut self, node: &str, label: &str, show: bool) {
+        self.app.fx_available = crate::fx::carla_rack().is_some();
+        if let Some(host) = self.fx_hosts.get_mut(node) {
+            if show {
+                host.show();
+            }
+            return;
+        }
+        match FxHost::start(node, label, show) {
+            Ok(host) => {
+                self.fx_failed.remove(node);
+                self.fx_hosts.insert(node.to_string(), host);
+            }
+            Err(e) => {
+                tracing::warn!("plugin rack {node} did not start: {e}");
+                self.fx_failed.insert(node.to_string());
+            }
+        }
+    }
+
+    /// Saves the rack and closes Carla (see `FxHost`'s Drop).
+    fn stop_fx(&mut self, node: &str) {
+        self.fx_hosts.remove(node);
+        self.fx_failed.remove(node);
+    }
+
+    fn fx_target(&self, target: Target) -> Option<(String, String)> {
+        match target {
+            Target::Strip { strip } => self.app.strips.iter().find(|s| s.id == strip).map(|s| (s.fx_node(), s.label.clone())),
+            Target::Bus { bus } => self.app.buses.iter().find(|b| b.id == bus).map(|b| (b.fx_node(), b.label.clone())),
+        }
+    }
+
+    fn set_fx_flag(&mut self, target: Target, on: bool) {
+        match target {
+            Target::Strip { strip } => {
+                if let Some(s) = self.app.strips.iter_mut().find(|s| s.id == strip) {
+                    s.fx = on;
+                }
+            }
+            Target::Bus { bus } => {
+                if let Some(b) = self.app.buses.iter_mut().find(|b| b.id == bus) {
+                    b.fx = on;
+                }
+            }
+        }
+    }
+
+    /// Talk to the racks, and notice one whose Carla went away.
+    fn poll_fx(&mut self) {
+        let mut gone = Vec::new();
+        for (node, host) in &mut self.fx_hosts {
+            host.poll();
+            if host.exited() {
+                gone.push(node.clone());
+            }
+        }
+        if gone.is_empty() {
+            return;
+        }
+        for node in gone {
+            self.fx_hosts.remove(&node);
+            self.fx_failed.insert(node);
+        }
+        self.reconcile();
     }
 
     // ---- param application --------------------------------------------------
@@ -529,20 +678,10 @@ impl Engine {
                 self.send_state();
             }
             EngineCommand::SetRoute { strip, bus, on } => {
-                let pair = self
-                    .app
-                    .strips
-                    .iter_mut()
-                    .find(|s| s.id == strip)
-                    .map(|s| {
-                        s.routes.insert(bus, on);
-                        s.out_node()
-                    })
-                    .zip(self.app.buses.iter().find(|b| b.id == bus).map(|b| b.in_node()));
-                if let Some((out, into)) = pair {
-                    self.links.set_route(&out, &into, on);
-                    self.reconcile();
+                if let Some(s) = self.app.strips.iter_mut().find(|s| s.id == strip) {
+                    s.routes.insert(bus, on);
                 }
+                self.reconcile();
                 self.send_state();
             }
             EngineCommand::SetGateParams { strip, params } => {
@@ -652,6 +791,27 @@ impl Engine {
                 }
                 self.meters_on = on;
             }
+            EngineCommand::SetFx { target, on } => {
+                let Some((node, label)) = self.fx_target(target) else { return };
+                self.set_fx_flag(target, on);
+                if on {
+                    self.start_fx(&node, &label, false);
+                } else {
+                    self.stop_fx(&node);
+                }
+                self.reconcile();
+                self.send_state();
+            }
+            EngineCommand::ShowFx { target } => {
+                let Some((node, label)) = self.fx_target(target) else { return };
+                self.set_fx_flag(target, true);
+                if self.fx_failed.contains(&node) {
+                    self.fx_failed.remove(&node);
+                }
+                self.start_fx(&node, &label, true);
+                self.reconcile();
+                self.send_state();
+            }
             EngineCommand::Snapshot(reply) => {
                 if self.built {
                     let _ = reply.send(self.app.clone());
@@ -699,12 +859,18 @@ impl Engine {
             }
             *old = new;
         }
-        for s in &self.app.strips {
-            for b in &self.app.buses {
-                let on = s.routes.get(&b.id).copied().unwrap_or(false);
-                self.links.set_route(&s.out_node(), &b.in_node(), on);
+        // Racks switched on or off by the backup.
+        let racks: Vec<(String, String, bool)> = (self.app.strips.iter().map(|s| (s.fx_node(), s.label.clone(), s.fx)))
+            .chain(self.app.buses.iter().map(|b| (b.fx_node(), b.label.clone(), b.fx)))
+            .collect();
+        for (node, label, on) in racks {
+            if on {
+                self.start_fx(&node, &label, false);
+            } else {
+                self.stop_fx(&node);
             }
         }
+        self.sync_routes();
         // Settings first: nothing may be heard through a new route or device
         // at the old volume or unmuted.
         let controls: Vec<String> = (self.app.strips.iter().map(|s| s.control_node()))
@@ -779,6 +945,45 @@ impl Engine {
     }
 }
 
+struct StripPlan {
+    out: String,
+    fx: String,
+    /// The strip's rack is on and has its ports.
+    live: bool,
+    tap: Option<String>,
+    routes: std::collections::BTreeMap<BusId, bool>,
+}
+
+/// Every route that touches a strip's output, a rack or a bus input, each
+/// with whether it should exist. `buses` is (id, in node, rack node, rack live).
+///
+/// strip.out -> [strip rack] -> [bus rack] -> bus.in, and the strip's meter
+/// tap after its rack. Racks that are off or not ready are skipped.
+fn plan_routes(strips: &[StripPlan], buses: &[(BusId, String, String, bool)]) -> Vec<(String, String, bool)> {
+    let mut set = Vec::new();
+    for (_, in_node, fx, live) in buses {
+        set.push((fx.clone(), in_node.clone(), *live));
+    }
+    for s in strips {
+        set.push((s.out.clone(), s.fx.clone(), s.live));
+        let feed = if s.live { &s.fx } else { &s.out };
+        if let Some(tap) = &s.tap {
+            set.push((s.out.clone(), tap.clone(), !s.live));
+            set.push((s.fx.clone(), tap.clone(), s.live));
+        }
+        for (bus, in_node, bus_fx, bus_live) in buses {
+            let on = s.routes.get(bus).copied().unwrap_or(false);
+            let into = if *bus_live { bus_fx } else { in_node };
+            for from in [&s.out, &s.fx] {
+                for to in [in_node, bus_fx] {
+                    set.push((from.clone(), to.clone(), on && from == feed && to == into));
+                }
+            }
+        }
+    }
+    set
+}
+
 fn routes(on: &[BusId]) -> std::collections::BTreeMap<BusId, bool> {
     BusId::ALL.iter().map(|b| (*b, on.contains(b))).collect()
 }
@@ -793,6 +998,7 @@ fn bus(id: BusId, label: &str, target: Option<String>) -> BusState {
         mute: false,
         limiter: LimiterParams::default(),
         eq: EqParams::default(),
+        fx: false,
     }
 }
 
@@ -827,7 +1033,10 @@ fn run(
         seq: 0,
         meters_on: true,
         rnnoise: None,
+        fx_hosts: HashMap::new(),
+        fx_failed: HashSet::new(),
     }));
+    engine.borrow_mut().app.fx_available = crate::fx::carla_rack().is_some();
     {
         let mut e = engine.borrow_mut();
         e.rnnoise = crate::filterchain::find_rnnoise().map(|p| p.to_string_lossy().into_owned());
@@ -949,6 +1158,9 @@ fn run(
                         if changed {
                             tracing::info!("device {name} disappeared");
                         }
+                        if name.starts_with("lm.fx.") {
+                            e.reconcile(); // route around the rack that left
+                        }
                         e.send_state();
                     }
                 }
@@ -973,7 +1185,11 @@ fn run(
         let ml = mainloop.clone();
         cmd_rx.attach(mainloop.loop_(), move |cmd| {
             if matches!(cmd, EngineCommand::Shutdown) {
-                engine.borrow_mut().save_now();
+                let mut e = engine.borrow_mut();
+                e.save_now();
+                // Saves each rack and closes its Carla (FxHost's Drop).
+                e.fx_hosts.clear();
+                drop(e);
                 ml.quit();
                 return;
             }
@@ -995,6 +1211,20 @@ fn run(
     };
     timer
         .update_timer(Some(Duration::from_millis(33)), Some(Duration::from_millis(33)))
+        .into_result()?;
+
+    // Plugin racks: Carla's OSC messages, and racks that quit.
+    let fx_timer = {
+        let engine = engine.clone();
+        mainloop.loop_().add_timer(move |_| {
+            let mut e = engine.borrow_mut();
+            if !e.fx_hosts.is_empty() {
+                e.poll_fx();
+            }
+        })
+    };
+    fx_timer
+        .update_timer(Some(Duration::from_millis(100)), Some(Duration::from_millis(100)))
         .into_result()?;
 
     // Debounced profile auto-save.
@@ -1024,4 +1254,79 @@ fn parse_default_name(value: &str) -> Option<String> {
         .get("name")?
         .as_str()
         .map(String::from)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn strip(live: bool, to: &[BusId]) -> StripPlan {
+        StripPlan {
+            out: "lm.strip.1.out".into(),
+            fx: "lm.fx.s1".into(),
+            live,
+            tap: Some("lm.tap.s1".into()),
+            routes: routes(to),
+        }
+    }
+
+    fn bus(id: BusId, live: bool) -> (BusId, String, String, bool) {
+        let b = id.node_base();
+        (id, format!("{b}.in"), format!("lm.fx.{}", &b["lm.bus.".len()..]), live)
+    }
+
+    fn on(plan: &[(String, String, bool)]) -> Vec<(&str, &str)> {
+        let mut v: Vec<_> = plan.iter().filter(|r| r.2).map(|r| (r.0.as_str(), r.1.as_str())).collect();
+        v.sort();
+        v
+    }
+
+    #[test]
+    fn without_racks_strips_feed_buses_directly() {
+        let plan = plan_routes(&[strip(false, &[BusId::A1])], &[bus(BusId::A1, false), bus(BusId::B1, false)]);
+        assert_eq!(on(&plan), [("lm.strip.1.out", "lm.bus.a1.in"), ("lm.strip.1.out", "lm.tap.s1")]);
+    }
+
+    #[test]
+    fn a_strip_rack_sits_between_the_strip_and_everything_after_it() {
+        let plan = plan_routes(&[strip(true, &[BusId::A1, BusId::B1])], &[bus(BusId::A1, false), bus(BusId::B1, false)]);
+        assert_eq!(
+            on(&plan),
+            [
+                ("lm.fx.s1", "lm.bus.a1.in"),
+                ("lm.fx.s1", "lm.bus.b1.in"),
+                ("lm.fx.s1", "lm.tap.s1"),
+                ("lm.strip.1.out", "lm.fx.s1"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_bus_rack_takes_the_strips_and_feeds_the_bus() {
+        let plan = plan_routes(&[strip(false, &[BusId::B1])], &[bus(BusId::A1, false), bus(BusId::B1, true)]);
+        assert_eq!(
+            on(&plan),
+            [("lm.fx.b1", "lm.bus.b1.in"), ("lm.strip.1.out", "lm.fx.b1"), ("lm.strip.1.out", "lm.tap.s1")]
+        );
+    }
+
+    /// Racks on both ends chain; a route that is off stays off through them.
+    #[test]
+    fn racks_chain_and_respect_the_routing_matrix() {
+        let plan = plan_routes(&[strip(true, &[BusId::B1])], &[bus(BusId::A1, true), bus(BusId::B1, true)]);
+        let on = on(&plan);
+        assert!(on.contains(&("lm.fx.s1", "lm.fx.b1")));
+        assert!(!on.iter().any(|r| r.1 == "lm.fx.a1"), "A1 is not routed: {on:?}");
+        assert!(!on.iter().any(|r| r.0 == "lm.strip.1.out" && r.1 != "lm.fx.s1"), "{on:?}");
+    }
+
+    /// Every stale variant is explicitly cleared, so switching a rack off (or
+    /// Carla dying) re-wires the direct route instead of leaving both.
+    #[test]
+    fn every_alternative_is_cleared() {
+        let plan = plan_routes(&[strip(false, &[BusId::A1])], &[bus(BusId::A1, false)]);
+        for (from, to) in [("lm.strip.1.out", "lm.fx.s1"), ("lm.fx.s1", "lm.bus.a1.in"), ("lm.fx.s1", "lm.tap.s1"), ("lm.strip.1.out", "lm.fx.a1")] {
+            assert!(plan.iter().any(|r| r.0 == from && r.1 == to && !r.2), "{from} -> {to} not cleared");
+        }
+    }
 }

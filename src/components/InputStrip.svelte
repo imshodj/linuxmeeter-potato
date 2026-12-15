@@ -102,6 +102,12 @@
         expanded={padOpen}
         onclick={() => colorPads.set([strip.id], !padOpen)}
       />
+      <PanelButton
+        label="FX"
+        title="Plugins (VST3, LV2…) on this strip"
+        active={strip.fx}
+        onclick={() => (ui.fxTarget = { strip: strip.id })}
+      />
     </div>
   </div>
 

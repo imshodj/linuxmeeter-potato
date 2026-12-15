@@ -16,6 +16,8 @@ depends=(
 )
 optdepends=(
   'noise-suppression-for-voice: AI DENOISE on hardware inputs (RNNoise)'
+  'carla: FX plugin racks (VST3, VST2, LV2, LADSPA, CLAP) on strips and buses'
+  'pipewire-jack: lets Carla join the PipeWire graph'
 )
 makedepends=(
   git

@@ -235,6 +235,26 @@ gains 1/0 and 0/1; mono is 0.5 on all four (`filterchain::mono_gains`), written 
 - **Presets** (`src/lib/presets.ts`) are frontend-only: they write gate/comp/deess/
   denoise and EQ bands 0–3 through the normal commands, never the color pad's 4–7.
 
+### Plugin racks (FX)
+
+Filter-chain cannot host VST3, so FX on a strip or bus starts an external
+`carla-rack` process (`fx.rs`, under `pw-jack` when present). It is one JACK client
+named `fx_node()` (`lm.fx.s1`, `lm.fx.a1`) with stereo audio in/out plus MIDI ports;
+`registry::parse::port` drops non-audio ports so `match_ports` index-pairs the `UNK`
+JACK ports with FL/FR. `Engine::sync_routes` / `plan_routes` lay every strip→bus,
+strip→tap route over the racks (strip.out → strip rack → bus rack → bus.in, tap after
+the strip rack), and a rack only counts once it has its stereo ports (`fx_ready`);
+until then, or after Carla dies, audio bypasses it. Re-run on every reconcile.
+
+We act as Carla's NSM session manager over OSC/UDP (`osc.rs`, one localhost socket per
+rack, `NSM_URL`): `open` names the client and the project (`~/.config/linuxmeeter/fx/
+<node>.carxp`), `:optional-gui:` makes it start hidden and turns window-close into hide,
+`show_optional_gui` is OPEN RACK, and we send `save` when the window hides and every
+20 s while shown. Shutdown/FX off sends SIGUSR1 (save) then SIGTERM; `PR_SET_PDEATHSIG`
+covers crashes, keeping the zero-`lm.*` invariant. An **empty Carla rack is silent**,
+so new projects start with Carla's internal `audiogain_s` at unity.
+`cargo run -p lm-engine --example fx_probe` starts one rack headless for poking at.
+
 ### Persistence
 
 TOML under `~/.config/linuxmeeter/`: `config.toml` (last profile) and
@@ -284,4 +304,5 @@ into `backups/` under a free name after checking it parses, then restores it lik
   metadata listener deliberately ignores values starting with `lm.` so the remembered
   hardware default (used for restore) survives while we are the default.
 - Runtime deps that must exist on the machine: PipeWire ≥ 1.0 + WirePlumber,
-  `lsp-plugins-lv2`, `webkit2gtk-4.1`, `gtk3`, `libayatana-appindicator`.
+  `lsp-plugins-lv2`, `webkit2gtk-4.1`, `gtk3`, `libayatana-appindicator`. Optional:
+  `noise-suppression-for-voice` (DENOISE), `carla` + `pipewire-jack` (FX).

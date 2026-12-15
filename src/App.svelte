@@ -12,6 +12,7 @@
   import StripRack from "./components/StripRack.svelte";
   import EqPanel from "./components/EqPanel.svelte";
   import DynPanel from "./components/DynPanel.svelte";
+  import FxPanel from "./components/FxPanel.svelte";
   import BackupPanel from "./components/BackupPanel.svelte";
   import ThemePanel from "./components/ThemePanel.svelte";
 
@@ -26,6 +27,7 @@
 
   let eqOwner = $derived(ui.eqTarget !== null ? mixer.target(ui.eqTarget) : undefined);
   let dynStrip = $derived(ui.dynStrip !== null ? mixer.strip(ui.dynStrip) : undefined);
+  let fxOwner = $derived(ui.fxTarget !== null ? mixer.target(ui.fxTarget) : undefined);
 </script>
 
 <div class="app" style:--frame="{FRAME / zoom.level}px">
@@ -46,6 +48,9 @@
 {/if}
 {#if dynStrip}
   <DynPanel strip={dynStrip} />
+{/if}
+{#if fxOwner && ui.fxTarget}
+  <FxPanel target={ui.fxTarget} owner={fxOwner} />
 {/if}
 <ResizeHandles />
 

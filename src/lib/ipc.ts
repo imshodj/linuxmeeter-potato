@@ -32,6 +32,10 @@ export interface Ipc {
   setStripDevice(stripId: number, hwKey: string): Promise<void>;
   setBusTarget(bus: BusId, hwKey: string): Promise<void>;
   setDefaultOutput(on: boolean): Promise<void>;
+  /** Plugin rack on/off: starts Carla and routes through it, or saves and closes it. */
+  setFx(target: Target, on: boolean): Promise<void>;
+  /** Show the plugin rack's window (switching the rack on if needed). */
+  showFx(target: Target): Promise<void>;
   getAutostart(): Promise<boolean>;
   setAutostart(on: boolean): Promise<void>;
   /** Restart the mixer and rebuild all audio from the saved settings. */
@@ -81,6 +85,8 @@ function tauriIpc(): Ipc {
     setStripDevice: (stripId, hwKey) => invoke("set_strip_device", { stripId, hwKey }),
     setBusTarget: (bus, hwKey) => invoke("set_bus_target", { bus, hwKey }),
     setDefaultOutput: (on) => invoke("set_default_output", { on }),
+    setFx: (target, on) => invoke("set_fx", { target, on }),
+    showFx: (target) => invoke("show_fx", { target }),
     getAutostart: () => invoke("get_autostart"),
     setAutostart: (on) => invoke("set_autostart", { on }),
     repair: () => invoke("repair"),

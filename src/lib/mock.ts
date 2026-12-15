@@ -4,7 +4,7 @@
  * meters actually respond when you pull a fader or punch a route button —
  * design iteration feels like the real app.
  */
-import { BUS_IDS, type AppState, type BusId, type BusState, type MeterFrame, type StripState } from "./types";
+import { BUS_IDS, fxNode, type AppState, type BusId, type BusState, type MeterFrame, type StripState } from "./types";
 import type { Ipc, Target, UiPrefs } from "./ipc";
 import { powerSum } from "./utils/db";
 
@@ -65,25 +65,27 @@ const state: AppState = {
   profileName: "Default",
   takeDefaultOutput: false,
   denoiseAvailable: true,
+  fxAvailable: true,
+  fxStatus: {},
   strips: [
-    { id: 1, kind: "hardware", label: "Mic", hwKey: "alsa_input.usb-ZOOM_Corporation_UAC-2", online: true, gainDb: -4, mute: false, solo: false, mono: false, routes: routes(["A2", "B1"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq(), denoise: defaultDenoise(), deess: defaultDeess() },
-    { id: 2, kind: "hardware", label: "Line In", hwKey: "alsa_input.pci-0000_31_00.4.analog-stereo", online: true, gainDb: -12, mute: false, solo: false, mono: false, routes: routes(["A1"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq(), denoise: defaultDenoise(), deess: defaultDeess() },
-    { id: 3, kind: "hardware", label: "Webcam", hwKey: "alsa_input.usb-046d_HD_Pro_Webcam_C920", online: true, gainDb: -8, mute: true, solo: false, mono: false, routes: routes(["B2"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq(), denoise: defaultDenoise(), deess: defaultDeess() },
-    { id: 4, kind: "hardware", label: "Input 4", hwKey: null, online: false, gainDb: 0, mute: false, solo: false, mono: false, routes: routes([]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq(), denoise: defaultDenoise(), deess: defaultDeess() },
-    { id: 5, kind: "hardware", label: "Input 5", hwKey: null, online: false, gainDb: 0, mute: false, solo: false, mono: false, routes: routes([]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq(), denoise: defaultDenoise(), deess: defaultDeess() },
-    { id: 6, kind: "virtual", label: "System", hwKey: null, online: true, gainDb: 0, mute: false, solo: false, mono: false, routes: routes(["A1", "A2"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq(), denoise: defaultDenoise(), deess: defaultDeess() },
-    { id: 7, kind: "virtual", label: "Music", hwKey: null, online: true, gainDb: -3.2, mute: false, solo: false, mono: false, routes: routes(["A1", "A2", "B1"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq(), denoise: defaultDenoise(), deess: defaultDeess() },
-    { id: 8, kind: "virtual", label: "Chat", hwKey: null, online: true, gainDb: -6, mute: false, solo: false, mono: false, routes: routes(["A2", "B1"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq(), denoise: defaultDenoise(), deess: defaultDeess() },
+    { id: 1, kind: "hardware", label: "Mic", hwKey: "alsa_input.usb-ZOOM_Corporation_UAC-2", online: true, gainDb: -4, mute: false, solo: false, mono: false, routes: routes(["A2", "B1"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq(), denoise: defaultDenoise(), deess: defaultDeess(), fx: false },
+    { id: 2, kind: "hardware", label: "Line In", hwKey: "alsa_input.pci-0000_31_00.4.analog-stereo", online: true, gainDb: -12, mute: false, solo: false, mono: false, routes: routes(["A1"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq(), denoise: defaultDenoise(), deess: defaultDeess(), fx: false },
+    { id: 3, kind: "hardware", label: "Webcam", hwKey: "alsa_input.usb-046d_HD_Pro_Webcam_C920", online: true, gainDb: -8, mute: true, solo: false, mono: false, routes: routes(["B2"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq(), denoise: defaultDenoise(), deess: defaultDeess(), fx: false },
+    { id: 4, kind: "hardware", label: "Input 4", hwKey: null, online: false, gainDb: 0, mute: false, solo: false, mono: false, routes: routes([]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq(), denoise: defaultDenoise(), deess: defaultDeess(), fx: false },
+    { id: 5, kind: "hardware", label: "Input 5", hwKey: null, online: false, gainDb: 0, mute: false, solo: false, mono: false, routes: routes([]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq(), denoise: defaultDenoise(), deess: defaultDeess(), fx: false },
+    { id: 6, kind: "virtual", label: "System", hwKey: null, online: true, gainDb: 0, mute: false, solo: false, mono: false, routes: routes(["A1", "A2"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq(), denoise: defaultDenoise(), deess: defaultDeess(), fx: false },
+    { id: 7, kind: "virtual", label: "Music", hwKey: null, online: true, gainDb: -3.2, mute: false, solo: false, mono: false, routes: routes(["A1", "A2", "B1"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq(), denoise: defaultDenoise(), deess: defaultDeess(), fx: false },
+    { id: 8, kind: "virtual", label: "Chat", hwKey: null, online: true, gainDb: -6, mute: false, solo: false, mono: false, routes: routes(["A2", "B1"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq(), denoise: defaultDenoise(), deess: defaultDeess(), fx: false },
   ],
   buses: [
-    { id: "A1", label: "Speakers", targetHwKey: "alsa_output.pci-0000_2f_00.1.hdmi-stereo", online: true, gainDb: 0, mute: false, limiter: defaultLimiter(), eq: defaultEq() },
-    { id: "A2", label: "Headphones", targetHwKey: "alsa_output.usb-ZOOM_Corporation_UAC-2", online: true, gainDb: -2.5, mute: false, limiter: defaultLimiter(), eq: defaultEq() },
-    { id: "A3", label: "A3", targetHwKey: null, online: false, gainDb: 0, mute: false, limiter: defaultLimiter(), eq: defaultEq() },
-    { id: "A4", label: "A4", targetHwKey: null, online: false, gainDb: 0, mute: false, limiter: defaultLimiter(), eq: defaultEq() },
-    { id: "A5", label: "A5", targetHwKey: null, online: false, gainDb: 0, mute: false, limiter: defaultLimiter(), eq: defaultEq() },
-    { id: "B1", label: "Stream Mic", targetHwKey: null, online: true, gainDb: 0, mute: false, limiter: defaultLimiter(), eq: defaultEq() },
-    { id: "B2", label: "Aux", targetHwKey: null, online: true, gainDb: -6, mute: false, limiter: defaultLimiter(), eq: defaultEq() },
-    { id: "B3", label: "VAIO 3", targetHwKey: null, online: true, gainDb: 0, mute: false, limiter: defaultLimiter(), eq: defaultEq() },
+    { id: "A1", label: "Speakers", targetHwKey: "alsa_output.pci-0000_2f_00.1.hdmi-stereo", online: true, gainDb: 0, mute: false, limiter: defaultLimiter(), eq: defaultEq(), fx: false },
+    { id: "A2", label: "Headphones", targetHwKey: "alsa_output.usb-ZOOM_Corporation_UAC-2", online: true, gainDb: -2.5, mute: false, limiter: defaultLimiter(), eq: defaultEq(), fx: false },
+    { id: "A3", label: "A3", targetHwKey: null, online: false, gainDb: 0, mute: false, limiter: defaultLimiter(), eq: defaultEq(), fx: false },
+    { id: "A4", label: "A4", targetHwKey: null, online: false, gainDb: 0, mute: false, limiter: defaultLimiter(), eq: defaultEq(), fx: false },
+    { id: "A5", label: "A5", targetHwKey: null, online: false, gainDb: 0, mute: false, limiter: defaultLimiter(), eq: defaultEq(), fx: false },
+    { id: "B1", label: "Stream Mic", targetHwKey: null, online: true, gainDb: 0, mute: false, limiter: defaultLimiter(), eq: defaultEq(), fx: false },
+    { id: "B2", label: "Aux", targetHwKey: null, online: true, gainDb: -6, mute: false, limiter: defaultLimiter(), eq: defaultEq(), fx: false },
+    { id: "B3", label: "VAIO 3", targetHwKey: null, online: true, gainDb: 0, mute: false, limiter: defaultLimiter(), eq: defaultEq(), fx: false },
   ],
   devices: [
     { nodeName: "alsa_input.usb-ZOOM_Corporation_UAC-2", description: "ZOOM UAC-2", mediaClass: "Audio/Source", serial: 67, channels: 2 },
@@ -152,6 +154,28 @@ function startSim(): void {
 
 function target(t: Target): StripState | BusState | undefined {
   return "strip" in t ? findStrip(t.strip) : state.buses.find((b) => b.id === t.bus);
+}
+
+/** A rack "loads" for a moment, like Carla does, then runs. */
+function mockFx(t: Target, on: boolean): void {
+  const o = target(t);
+  if (!o) return;
+  const node = fxNode(t);
+  o.fx = on;
+  if (!on) {
+    delete state.fxStatus[node];
+  } else if (!state.fxStatus[node]) {
+    state.fxStatus[node] = "starting";
+    setTimeout(() => {
+      if (state.fxStatus[node] === "starting") state.fxStatus[node] = "running";
+      emitState();
+    }, 1500);
+  }
+  emitState();
+}
+
+function emitState(): void {
+  for (const cb of stateSubs) cb(structuredClone(state));
 }
 
 export const mockIpc: Ipc = {
@@ -226,6 +250,14 @@ export const mockIpc: Ipc = {
       b.targetHwKey = hwKey;
       b.online = true;
     }
+    return Promise.resolve();
+  },
+  setFx: (t, on) => {
+    mockFx(t, on);
+    return Promise.resolve();
+  },
+  showFx: (t) => {
+    mockFx(t, true);
     return Promise.resolve();
   },
   setDefaultOutput: (on) => {

@@ -60,6 +60,12 @@ Known gap: dragging the window by its title bar doesn't work with a finger.
 
   ![Dynamics panel](docs/screenshot-dyn.png)
 
+- **Plugins (FX)** — the FX button on any strip or bus inserts a plugin
+  rack: VST3, VST2, LV2, LADSPA or CLAP plugins, with their own windows,
+  hosted by [Carla](https://kx.studio/Applications:Carla). On a strip the
+  rack runs after the built-in effects; on a bus, before its EQ and limiter.
+  The rack starts hidden with the mixer, OPEN RACK shows it, and it saves
+  itself. Windows-only plugins work through yabridge.
 - **Potato-sized** — 5 hardware + 3 virtual input strips, 8 output buses
 - **Output buses** — A1–A5 to hardware devices, B1–B3 as **virtual
   microphones** selectable in any app, each with its own EQ and limiter
@@ -82,6 +88,7 @@ Known gap: dragging the window by its title bar doesn't work with a finger.
   most apps, but linuxmeeter itself talks native PipeWire)
 - `lsp-plugins-lv2` (gate/compressor/de-esser/EQ/limiter DSP)
 - optional: `noise-suppression-for-voice` (RNNoise LADSPA, for AI DENOISE)
+- optional: `carla` and `pipewire-jack` (FX plugin racks: VST3 and friends)
 - `webkit2gtk-4.1`, `gtk3`, `libayatana-appindicator` (UI shell + tray)
 
 ## Building

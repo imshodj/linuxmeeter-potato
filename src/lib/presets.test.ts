@@ -15,6 +15,7 @@ function strip(kind: "hardware" | "virtual"): StripState {
     mute: false,
     solo: false,
     mono: false,
+    fx: false,
     routes: { A1: false, A2: false, A3: false, A4: false, A5: false, B1: true, B2: false, B3: false },
     gate: { enabled: false, thresholdDb: -40, attackMs: 20, releaseMs: 100, holdMs: 50 },
     comp: { enabled: false, thresholdDb: -18, ratio: 4, attackMs: 20, releaseMs: 100, makeupDb: 0 },

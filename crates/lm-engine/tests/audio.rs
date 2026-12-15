@@ -358,6 +358,7 @@ fn strip(id: u32) -> StripState {
         eq: Default::default(),
         denoise: Default::default(),
         deess: Default::default(),
+        fx: false,
     };
     s.gain_db = 0.0;
     s
@@ -373,6 +374,7 @@ fn bus_a1() -> BusState {
         mute: false,
         limiter: LimiterParams::default(),
         eq: Default::default(),
+        fx: false,
     }
 }
 
