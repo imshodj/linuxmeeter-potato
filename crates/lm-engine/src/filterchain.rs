@@ -71,41 +71,115 @@ pub fn mono_gains(mono: bool) -> [(&'static str, f32); 4] {
     [("monol:Gain 1", own), ("monol:Gain 2", other), ("monor:Gain 1", other), ("monor:Gain 2", own)]
 }
 
-/// The input-strip DSP graph: mono switch → gate → comp → EQ.
+/// File name of the RNNoise LADSPA plugin (`noise-suppression-for-voice`).
+pub const RNNOISE_LIB: &str = "librnnoise_ladspa.so";
+/// Its stereo variant's label inside that library.
+const RNNOISE_LABEL: &str = "noise_suppressor_stereo";
+
+/// Where the RNNoise plugin lives, if installed: `$LADSPA_PATH` first, then
+/// the usual system and per-user LADSPA directories.
+pub fn find_rnnoise() -> Option<std::path::PathBuf> {
+    let mut dirs: Vec<std::path::PathBuf> = std::env::var_os("LADSPA_PATH")
+        .map(|p| std::env::split_paths(&p).collect())
+        .unwrap_or_default();
+    dirs.extend(["/usr/lib/ladspa", "/usr/lib64/ladspa", "/usr/local/lib/ladspa", "/usr/lib/x86_64-linux-gnu/ladspa"].map(Into::into));
+    if let Some(home) = std::env::var_os("HOME") {
+        dirs.push(std::path::Path::new(&home).join(".ladspa"));
+    }
+    dirs.into_iter().map(|d| d.join(RNNOISE_LIB)).find(|p| p.is_file())
+}
+
+/// The input-strip DSP graph:
+/// mono switch → [denoise] → gate → comp → de-esser → EQ.
 ///
 /// The mono switch is two builtin mixers fed by both channels. A graph input
 /// maps to exactly one port, so each channel enters through a `copy` node
 /// whose output fans out to both mixers. They start in stereo; the engine
 /// flips them with [`mono_gains`].
-fn strip_graph() -> serde_json::Value {
+///
+/// `denoise` is the RNNoise plugin's path. It is only in the graph while
+/// DENOISE is on, so an idle strip costs no neural-network CPU.
+fn strip_graph(denoise: Option<&str>) -> serde_json::Value {
     let stereo = mono_gains(false);
+    let mut nodes = vec![
+        json!({ "type": "builtin", "name": "inl",   "label": "copy" }),
+        json!({ "type": "builtin", "name": "inr",   "label": "copy" }),
+        json!({ "type": "builtin", "name": "monol", "label": "mixer",
+                "control": { "Gain 1": stereo[0].1, "Gain 2": stereo[1].1 } }),
+        json!({ "type": "builtin", "name": "monor", "label": "mixer",
+                "control": { "Gain 1": stereo[2].1, "Gain 2": stereo[3].1 } }),
+    ];
+    let mut links = vec![
+        json!({ "output": "inl:Out", "input": "monol:In 1" }),
+        json!({ "output": "inl:Out", "input": "monor:In 1" }),
+        json!({ "output": "inr:Out", "input": "monol:In 2" }),
+        json!({ "output": "inr:Out", "input": "monor:In 2" }),
+    ];
+    if let Some(path) = denoise {
+        nodes.push(json!({ "type": "ladspa", "name": "dn", "plugin": path, "label": RNNOISE_LABEL }));
+        links.extend([
+            json!({ "output": "monol:Out", "input": "dn:Input (L)" }),
+            json!({ "output": "monor:Out", "input": "dn:Input (R)" }),
+            json!({ "output": "dn:Output (L)", "input": "gate:in_l" }),
+            json!({ "output": "dn:Output (R)", "input": "gate:in_r" }),
+        ]);
+    } else {
+        links.extend([
+            json!({ "output": "monol:Out", "input": "gate:in_l" }),
+            json!({ "output": "monor:Out", "input": "gate:in_r" }),
+        ]);
+    }
+    nodes.extend([
+        json!({ "type": "lv2", "name": "gate",  "plugin": LV2_GATE }),
+        json!({ "type": "lv2", "name": "comp",  "plugin": LV2_COMP }),
+        json!({ "type": "lv2", "name": "deess", "plugin": LV2_COMP }),
+        json!({ "type": "lv2", "name": "eq",    "plugin": LV2_EQ }),
+    ]);
+    links.extend([
+        json!({ "output": "gate:out_l",  "input": "comp:in_l" }),
+        json!({ "output": "gate:out_r",  "input": "comp:in_r" }),
+        json!({ "output": "comp:out_l",  "input": "deess:in_l" }),
+        json!({ "output": "comp:out_r",  "input": "deess:in_r" }),
+        json!({ "output": "deess:out_l", "input": "eq:in_l" }),
+        json!({ "output": "deess:out_r", "input": "eq:in_r" }),
+    ]);
     json!({
-        "nodes": [
-            { "type": "builtin", "name": "inl",   "label": "copy" },
-            { "type": "builtin", "name": "inr",   "label": "copy" },
-            { "type": "builtin", "name": "monol", "label": "mixer",
-              "control": { "Gain 1": stereo[0].1, "Gain 2": stereo[1].1 } },
-            { "type": "builtin", "name": "monor", "label": "mixer",
-              "control": { "Gain 1": stereo[2].1, "Gain 2": stereo[3].1 } },
-            { "type": "lv2", "name": "gate", "plugin": LV2_GATE },
-            { "type": "lv2", "name": "comp", "plugin": LV2_COMP },
-            { "type": "lv2", "name": "eq",   "plugin": LV2_EQ },
-        ],
-        "links": [
-            { "output": "inl:Out", "input": "monol:In 1" },
-            { "output": "inl:Out", "input": "monor:In 1" },
-            { "output": "inr:Out", "input": "monol:In 2" },
-            { "output": "inr:Out", "input": "monor:In 2" },
-            { "output": "monol:Out", "input": "gate:in_l" },
-            { "output": "monor:Out", "input": "gate:in_r" },
-            { "output": "gate:out_l", "input": "comp:in_l" },
-            { "output": "gate:out_r", "input": "comp:in_r" },
-            { "output": "comp:out_l", "input": "eq:in_l" },
-            { "output": "comp:out_r", "input": "eq:in_r" },
-        ],
+        "nodes": nodes,
+        "links": links,
         "inputs":  [ "inl:In", "inr:In" ],
         "outputs": [ "eq:out_l", "eq:out_r" ],
     })
+}
+
+/// Props pairs for the de-esser. It is a second LSP compressor, keyed on a
+/// 24 dB/oct high-passed peak sidechain with fast timing, so only loud
+/// sibilance pulls the level down.
+pub fn deess_pairs(d: &lm_protocol::DeessParams) -> Vec<(&'static str, f32)> {
+    vec![
+        ("deess:enabled", d.enabled as u32 as f32),
+        ("deess:cm", 0.0),  // downward
+        ("deess:scm", 0.0), // peak
+        ("deess:shpm", 2.0), // 24 dB/oct
+        ("deess:shpf", d.freq_hz.clamp(1000.0, 16000.0)),
+        ("deess:slpm", 0.0),
+        ("deess:al", crate::params::db_to_linear(d.threshold_db)),
+        ("deess:cr", d.ratio.clamp(1.0, 20.0)),
+        ("deess:at", 1.0),
+        ("deess:rt", 40.0),
+        ("deess:mk", 1.0),
+    ]
+}
+
+/// Props pairs for the RNNoise node (only meaningful while it is loaded).
+/// `Dry Mix` exists from noise-suppression-for-voice 1.21; older builds
+/// ignore it and always run at full strength.
+pub fn denoise_pairs(d: &lm_protocol::DenoiseParams) -> Vec<(&'static str, f32)> {
+    vec![
+        ("dn:VAD Threshold (%)", d.voice_gate.clamp(0.0, 95.0).round()),
+        ("dn:VAD Grace Period (ms)", d.grace_ms.clamp(0.0, 1000.0).round()),
+        ("dn:Retroactive VAD Grace (ms)", 0.0),
+        ("dn:Dry Mix", 1.0 - d.amount.clamp(0.0, 100.0) / 100.0),
+    ]
 }
 
 /// Module args for a virtual input strip: an `Audio/Sink` other apps play
@@ -132,7 +206,7 @@ pub fn virtual_strip_args(sink_name: &str, label: &str, autoconnect_output: bool
     json!({
         "node.description": label,
         "media.name": label,
-        "filter.graph": strip_graph(),
+        "filter.graph": strip_graph(None),
         "capture.props": {
             "node.name": sink_name,
             "node.description": label,
@@ -148,12 +222,13 @@ pub fn virtual_strip_args(sink_name: &str, label: &str, autoconnect_output: bool
 
 /// Module args for a hardware input strip: captures from an existing source
 /// node (`hw_target` = its `node.name`), processed through the same
-/// gate → comp → EQ graph. Output appears as `<strip_name>.out`.
-pub fn hardware_strip_args(strip_name: &str, label: &str, hw_target: &str) -> String {
+/// DSP graph as virtual strips, plus RNNoise when `denoise` names the plugin.
+/// Output appears as `<strip_name>.out`.
+pub fn hardware_strip_args(strip_name: &str, label: &str, hw_target: &str, denoise: Option<&str>) -> String {
     json!({
         "node.description": label,
         "media.name": label,
-        "filter.graph": strip_graph(),
+        "filter.graph": strip_graph(denoise),
         "capture.props": {
             "node.name": format!("{strip_name}.cap"),
             "node.description": format!("{label} (capture)"),
@@ -247,7 +322,7 @@ mod tests {
         vec![
             ("virtual strip", virtual_strip_args("lm.strip.1", "System", false)),
             ("virtual strip autoconnected", virtual_strip_args("lm.strip.1", "System", true)),
-            ("hardware strip", hardware_strip_args("lm.strip.2", "Mic", "alsa_input.usb-foo")),
+            ("hardware strip", hardware_strip_args("lm.strip.2", "Mic", "alsa_input.usb-foo", None)),
             ("A bus", bus_args("lm.bus.a1", "Speakers", Some("alsa_output.usb-foo"))),
             ("B bus", bus_args("lm.bus.b1", "Stream Mic", None)),
         ]
@@ -296,7 +371,7 @@ mod tests {
 
     #[test]
     fn hardware_strip_captures_from_its_target() {
-        let v = parse(&hardware_strip_args("lm.strip.1", "Mic", "alsa_input.usb-zoom"));
+        let v = parse(&hardware_strip_args("lm.strip.1", "Mic", "alsa_input.usb-zoom", None));
         assert_eq!(v["capture.props"]["node.name"], "lm.strip.1.cap");
         assert_eq!(v["capture.props"]["target.object"], "alsa_input.usb-zoom");
         assert_eq!(v["capture.props"]["stream.capture.sink"], Value::Bool(false), "capture the source, not its monitor");
@@ -309,7 +384,7 @@ mod tests {
     fn strip_outputs_do_not_autoconnect() {
         for args in [
             virtual_strip_args("lm.strip.1", "System", false),
-            hardware_strip_args("lm.strip.2", "Mic", "alsa_input.usb-foo"),
+            hardware_strip_args("lm.strip.2", "Mic", "alsa_input.usb-foo", None),
         ] {
             let v = parse(&args);
             assert_eq!(v["playback.props"]["node.autoconnect"], Value::Bool(false));
@@ -342,7 +417,7 @@ mod tests {
     }
 
     #[test]
-    fn strip_dsp_chain_is_gate_then_comp_then_eq() {
+    fn strip_dsp_chain_is_gate_then_comp_then_deess_then_eq() {
         let v = parse(&virtual_strip_args("lm.strip.1", "System", false));
         let names: Vec<&str> = v["filter.graph"]["nodes"]
             .as_array()
@@ -350,7 +425,7 @@ mod tests {
             .iter()
             .map(|n| n["name"].as_str().expect("node name"))
             .collect();
-        assert_eq!(names, ["inl", "inr", "monol", "monor", "gate", "comp", "eq"]);
+        assert_eq!(names, ["inl", "inr", "monol", "monor", "gate", "comp", "deess", "eq"]);
         // The Props keys the engine writes are "<node>:<port>"; these prefixes
         // are the contract between filterchain.rs and engine.rs.
         assert_eq!(v["filter.graph"]["inputs"][0], "inl:In");
@@ -380,7 +455,7 @@ mod tests {
     /// gate, or mono could only ever be half a mix.
     #[test]
     fn mono_switch_feeds_both_channels_to_both_sides() {
-        let v = parse(&hardware_strip_args("lm.strip.1", "Mic", "alsa_input.usb-foo"));
+        let v = parse(&hardware_strip_args("lm.strip.1", "Mic", "alsa_input.usb-foo", None));
         let links: Vec<(String, String)> = v["filter.graph"]["links"]
             .as_array()
             .unwrap()
@@ -411,5 +486,68 @@ mod tests {
         assert!(g.iter().all(|(_, v)| *v == 0.5), "{g:?}");
         let stereo = mono_gains(false);
         assert_eq!(stereo, [("monol:Gain 1", 1.0), ("monol:Gain 2", 0.0), ("monor:Gain 1", 0.0), ("monor:Gain 2", 1.0)]);
+    }
+
+    fn links_of(v: &Value) -> Vec<(String, String)> {
+        v["filter.graph"]["links"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|l| (l["output"].as_str().unwrap().into(), l["input"].as_str().unwrap().into()))
+            .collect()
+    }
+
+    /// RNNoise sits between the mono switch and the gate, so the gate and
+    /// voice gate see the cleaned signal; without it the chain is unchanged.
+    #[test]
+    fn denoise_slots_in_before_the_gate_only_when_on() {
+        let path = "/usr/lib/ladspa/librnnoise_ladspa.so";
+        let v = parse(&hardware_strip_args("lm.strip.1", "Mic", "alsa_input.usb-foo", Some(path)));
+        let nodes = v["filter.graph"]["nodes"].as_array().unwrap();
+        let dn = nodes.iter().find(|n| n["name"] == "dn").expect("dn node");
+        assert_eq!(dn["type"], "ladspa");
+        assert_eq!(dn["plugin"], path);
+        assert_eq!(dn["label"], "noise_suppressor_stereo");
+        let links = links_of(&v);
+        let has = |o: &str, i: &str| links.iter().any(|(a, b)| a == o && b == i);
+        assert!(has("monol:Out", "dn:Input (L)") && has("monor:Out", "dn:Input (R)"));
+        assert!(has("dn:Output (L)", "gate:in_l") && has("dn:Output (R)", "gate:in_r"));
+        assert!(!has("monol:Out", "gate:in_l"), "dry path must not bypass the denoiser");
+        // Every gate input has exactly one feeder either way.
+        for args in [
+            hardware_strip_args("lm.strip.1", "Mic", "alsa_input.usb-foo", None),
+            hardware_strip_args("lm.strip.1", "Mic", "alsa_input.usb-foo", Some(path)),
+        ] {
+            let links = links_of(&parse(&args));
+            for port in ["gate:in_l", "gate:in_r", "eq:in_l", "eq:in_r"] {
+                assert_eq!(links.iter().filter(|(_, i)| i == port).count(), 1, "{port}");
+            }
+        }
+        let off = parse(&hardware_strip_args("lm.strip.1", "Mic", "alsa_input.usb-foo", None));
+        assert!(off["filter.graph"]["nodes"].as_array().unwrap().iter().all(|n| n["name"] != "dn"));
+    }
+
+    #[test]
+    fn deess_keys_on_a_high_passed_sidechain() {
+        let d = lm_protocol::DeessParams { enabled: true, threshold_db: -20.0, freq_hz: 7000.0, ratio: 8.0 };
+        let p: std::collections::HashMap<_, _> = deess_pairs(&d).into_iter().collect();
+        assert_eq!(p["deess:enabled"], 1.0);
+        assert_eq!(p["deess:shpm"], 2.0, "sidechain HPF on, 24 dB/oct");
+        assert_eq!(p["deess:shpf"], 7000.0);
+        assert!((p["deess:al"] - 0.1).abs() < 1e-4, "threshold is linear for LSP");
+        assert_eq!(p["deess:cr"], 8.0);
+        assert!(p.keys().all(|k| k.starts_with("deess:")), "must never touch the main compressor");
+    }
+
+    #[test]
+    fn denoise_amount_maps_to_dry_mix() {
+        let full = lm_protocol::DenoiseParams { enabled: true, amount: 100.0, voice_gate: 0.0, grace_ms: 200.0 };
+        let p: std::collections::HashMap<_, _> = denoise_pairs(&full).into_iter().collect();
+        assert_eq!(p["dn:Dry Mix"], 0.0);
+        assert_eq!(p["dn:VAD Threshold (%)"], 0.0, "default is pure noise removal, no voice gate");
+        let half = lm_protocol::DenoiseParams { amount: 50.0, voice_gate: 120.0, ..full };
+        let p: std::collections::HashMap<_, _> = denoise_pairs(&half).into_iter().collect();
+        assert_eq!(p["dn:Dry Mix"], 0.5);
+        assert_eq!(p["dn:VAD Threshold (%)"], 95.0, "clamped below the plugin's 99% ceiling");
     }
 }

@@ -10,7 +10,7 @@ use std::time::Duration;
 use lm_engine::backup::{self, BackupInfo};
 use lm_engine::persist::{same_layout, Profile};
 use lm_protocol::{
-    AppState, BusId, CompParams, EngineCommand, EngineEvent, EqParams, GateParams, LimiterParams,
+    AppState, BusId, CompParams, DeessParams, DenoiseParams, EngineCommand, EngineEvent, EqParams, GateParams, LimiterParams,
     StripId, Target,
 };
 use tauri::{Emitter, Manager};
@@ -69,6 +69,16 @@ fn set_gate_params(data: tauri::State<AppData>, strip_id: StripId, params: GateP
 #[tauri::command]
 fn set_comp_params(data: tauri::State<AppData>, strip_id: StripId, params: CompParams) -> Result<(), String> {
     send(&data, EngineCommand::SetCompParams { strip: strip_id, params })
+}
+
+#[tauri::command]
+fn set_denoise_params(data: tauri::State<AppData>, strip_id: StripId, params: DenoiseParams) -> Result<(), String> {
+    send(&data, EngineCommand::SetDenoiseParams { strip: strip_id, params })
+}
+
+#[tauri::command]
+fn set_deess_params(data: tauri::State<AppData>, strip_id: StripId, params: DeessParams) -> Result<(), String> {
+    send(&data, EngineCommand::SetDeessParams { strip: strip_id, params })
 }
 
 #[tauri::command]
@@ -301,6 +311,8 @@ fn main() {
             set_route,
             set_gate_params,
             set_comp_params,
+            set_denoise_params,
+            set_deess_params,
             set_eq_params,
             set_limiter_params,
             set_strip_device,

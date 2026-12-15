@@ -3,7 +3,7 @@
  * In a browser (no Tauri runtime) or with VITE_MOCK=1 the mock backend is
  * used, so `pnpm dev` gives a fully animated console for design iteration.
  */
-import type { AppState, BusId, CompParams, EqParams, GateParams, LimiterParams, MeterFrame } from "./types";
+import type { AppState, BusId, CompParams, DeessParams, DenoiseParams, EqParams, GateParams, LimiterParams, MeterFrame } from "./types";
 import { mockIpc } from "./mock";
 
 export type Target = { strip: number } | { bus: BusId };
@@ -25,6 +25,8 @@ export interface Ipc {
   setRoute(stripId: number, bus: BusId, on: boolean): Promise<void>;
   setGateParams(stripId: number, params: GateParams): Promise<void>;
   setCompParams(stripId: number, params: CompParams): Promise<void>;
+  setDenoiseParams(stripId: number, params: DenoiseParams): Promise<void>;
+  setDeessParams(stripId: number, params: DeessParams): Promise<void>;
   setEqParams(target: Target, params: EqParams): Promise<void>;
   setLimiterParams(bus: BusId, params: LimiterParams): Promise<void>;
   setStripDevice(stripId: number, hwKey: string): Promise<void>;
@@ -72,6 +74,8 @@ function tauriIpc(): Ipc {
     setRoute: (stripId, bus, on) => invoke("set_route", { stripId, bus, on }),
     setGateParams: (stripId, params) => invoke("set_gate_params", { stripId, params }),
     setCompParams: (stripId, params) => invoke("set_comp_params", { stripId, params }),
+    setDenoiseParams: (stripId, params) => invoke("set_denoise_params", { stripId, params }),
+    setDeessParams: (stripId, params) => invoke("set_deess_params", { stripId, params }),
     setEqParams: (target, params) => invoke("set_eq_params", { target, params }),
     setLimiterParams: (bus, params) => invoke("set_limiter_params", { bus, params }),
     setStripDevice: (stripId, hwKey) => invoke("set_strip_device", { stripId, hwKey }),

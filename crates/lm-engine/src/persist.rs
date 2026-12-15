@@ -179,6 +179,8 @@ fn blank_strip(id: u32, kind: StripKind, label: &str) -> StripState {
         gate: GateParams::default(),
         comp: CompParams::default(),
         eq: EqParams::default(),
+        denoise: Default::default(),
+        deess: Default::default(),
     }
 }
 
@@ -216,6 +218,8 @@ mod tests {
             gate: GateParams::default(),
             comp: Default::default(),
             eq: EqParams::default(),
+            denoise: Default::default(),
+            deess: Default::default(),
         }
     }
 

@@ -26,6 +26,25 @@ export interface CompParams {
   makeupDb: number;
 }
 
+/** AI noise removal (RNNoise). Hardware strips only; on/off reloads the strip. */
+export interface DenoiseParams {
+  enabled: boolean;
+  /** 0..100 %: denoised vs. dry. */
+  amount: number;
+  /** 0..95 %: voice probability under which the output is silenced (0 = off). */
+  voiceGate: number;
+  /** How long the voice gate stays open after speech. */
+  graceMs: number;
+}
+
+/** De-esser: wideband compressor keyed on a high-passed sidechain. */
+export interface DeessParams {
+  enabled: boolean;
+  thresholdDb: number;
+  freqHz: number;
+  ratio: number;
+}
+
 export interface LimiterParams {
   enabled: boolean;
   thresholdDb: number;
@@ -62,6 +81,8 @@ export interface StripState {
   gate: GateParams;
   comp: CompParams;
   eq: EqParams;
+  denoise: DenoiseParams;
+  deess: DeessParams;
 }
 
 export interface BusState {
@@ -90,6 +111,8 @@ export interface AppState {
   profileName: string;
   /** True while linuxmeeter's System strip is the system default output. */
   takeDefaultOutput: boolean;
+  /** The RNNoise plugin is installed, so hardware strips can use DENOISE. */
+  denoiseAvailable: boolean;
 }
 
 /** One batched meter update, ~30/s. Channel layout: [peakL, peakR, rmsL, rmsR] in dBFS. */

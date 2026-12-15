@@ -77,6 +77,46 @@ impl Default for CompParams {
     }
 }
 
+/// AI noise removal (RNNoise, via the `noise-suppression-for-voice` LADSPA
+/// plugin). Hardware strips only: switching it on or off reloads the strip's
+/// module, which would knock apps off a virtual strip's sink.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DenoiseParams {
+    pub enabled: bool,
+    /// 0..=100 %: how much of the denoised signal replaces the dry one.
+    pub amount: f32,
+    /// 0..=95 %: voice probability below which the output is silenced.
+    /// 0 is pure noise removal; higher values also gate out non-speech.
+    pub voice_gate: f32,
+    /// How long the voice gate stays open after speech stops.
+    pub grace_ms: f32,
+}
+
+impl Default for DenoiseParams {
+    fn default() -> Self {
+        Self { enabled: false, amount: 100.0, voice_gate: 0.0, grace_ms: 200.0 }
+    }
+}
+
+/// De-esser: a wideband compressor keyed on a high-passed sidechain, so it
+/// ducks the voice only while sibilance ("s", "sh") is loud.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DeessParams {
+    pub enabled: bool,
+    pub threshold_db: f32,
+    /// Sidechain high-pass corner: sibilance above this triggers it.
+    pub freq_hz: f32,
+    pub ratio: f32,
+}
+
+impl Default for DeessParams {
+    fn default() -> Self {
+        Self { enabled: false, threshold_db: -30.0, freq_hz: 6000.0, ratio: 6.0 }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EqBandKind {
@@ -174,6 +214,11 @@ pub struct StripState {
     /// `default` so profiles written before the EQ existed still load.
     #[serde(default)]
     pub eq: EqParams,
+    /// `default` so profiles written before it existed still load.
+    #[serde(default)]
+    pub denoise: DenoiseParams,
+    #[serde(default)]
+    pub deess: DeessParams,
 }
 
 impl StripState {
@@ -252,6 +297,9 @@ pub struct AppState {
     pub profile_name: String,
     /// True while linuxmeeter's System strip is the system default output.
     pub take_default_output: bool,
+    /// The RNNoise plugin was found, so hardware strips can use DENOISE.
+    #[serde(default)]
+    pub denoise_available: bool,
 }
 
 /// One batched meter update, ~30/s. Channel layout: [peakL, peakR, rmsL, rmsR]
@@ -282,6 +330,9 @@ pub enum EngineCommand {
     SetRoute { strip: StripId, bus: BusId, on: bool },
     SetGateParams { strip: StripId, params: GateParams },
     SetCompParams { strip: StripId, params: CompParams },
+    /// Turning it on or off reloads the (hardware) strip's module.
+    SetDenoiseParams { strip: StripId, params: DenoiseParams },
+    SetDeessParams { strip: StripId, params: DeessParams },
     SetEqParams { target: Target, params: EqParams },
     SetLimiterParams { bus: BusId, params: LimiterParams },
     /// Point a hardware strip at a different capture device (module reload).
@@ -333,6 +384,8 @@ mod tests {
             gate: GateParams::default(),
             comp: CompParams::default(),
             eq: EqParams::default(),
+            denoise: Default::default(),
+            deess: Default::default(),
         }
     }
 
@@ -426,15 +479,17 @@ mod tests {
             }],
             profile_name: "Default".into(),
             take_default_output: true,
+            denoise_available: true,
         })
         .expect("serialize");
 
         assert!(json.get("profileName").is_some());
         assert!(json.get("takeDefaultOutput").is_some());
+        assert!(json.get("denoiseAvailable").is_some());
         assert!(json.get("profile_name").is_none(), "snake_case would break the frontend");
 
         let s = &json["strips"][0];
-        for key in ["hwKey", "gainDb", "kind", "mono", "routes", "gate", "comp", "eq"] {
+        for key in ["hwKey", "gainDb", "kind", "mono", "routes", "gate", "comp", "eq", "denoise", "deess"] {
             assert!(s.get(key).is_some(), "strip is missing {key}");
         }
         assert!(json["buses"][0].get("targetHwKey").is_some());
@@ -455,6 +510,29 @@ mod tests {
         assert_eq!(serde_json::to_value(EqBandKind::LowShelf).unwrap(), "low_shelf");
         assert_eq!(serde_json::to_value(EqBandKind::Peak).unwrap(), "peak");
         assert_eq!(serde_json::to_value(EqBandKind::HighShelf).unwrap(), "high_shelf");
+    }
+
+    #[test]
+    fn enhancement_params_use_camel_case_keys() {
+        let dn = serde_json::to_value(DenoiseParams::default()).unwrap();
+        for key in ["enabled", "amount", "voiceGate", "graceMs"] {
+            assert!(dn.get(key).is_some(), "denoise is missing {key}");
+        }
+        let de = serde_json::to_value(DeessParams::default()).unwrap();
+        for key in ["enabled", "thresholdDb", "freqHz", "ratio"] {
+            assert!(de.get(key).is_some(), "deess is missing {key}");
+        }
+    }
+
+    /// Profiles saved before DENOISE / DE-ESS existed load with both off.
+    #[test]
+    fn old_strips_load_with_enhancements_off() {
+        let mut v = serde_json::to_value(strip(1, StripKind::Hardware)).unwrap();
+        v.as_object_mut().unwrap().remove("denoise");
+        v.as_object_mut().unwrap().remove("deess");
+        let s: StripState = serde_json::from_value(v).unwrap();
+        assert_eq!(s.denoise, DenoiseParams::default());
+        assert!(!s.denoise.enabled && !s.deess.enabled);
     }
 
     #[test]

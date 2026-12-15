@@ -356,6 +356,8 @@ fn strip(id: u32) -> StripState {
         gate: Default::default(),
         comp: Default::default(),
         eq: Default::default(),
+        denoise: Default::default(),
+        deess: Default::default(),
     };
     s.gain_db = 0.0;
     s
@@ -381,7 +383,7 @@ fn bus_b1() -> BusState {
 /// Put the DSP into a known, transparent state — the plugins' own defaults are
 /// not necessarily unity gain.
 fn make_transparent(rig: &Rig, control_node: &str) {
-    rig.set_props(control_node, &params::filter_params(&[("gate:enabled", 0.0), ("comp:enabled", 0.0), ("eq:enabled", 0.0)]));
+    rig.set_props(control_node, &params::filter_params(&[("gate:enabled", 0.0), ("comp:enabled", 0.0), ("deess:enabled", 0.0), ("eq:enabled", 0.0)]));
     rig.set_props(control_node, &params::channel_volumes(1.0));
     rig.set_props(control_node, &params::mute(false));
 }
@@ -629,6 +631,27 @@ fn gate_threshold_opens_and_closes_the_signal() {
         "gate made little difference: closed {closed:.1} dBFS vs open {open:.1} dBFS"
     );
     assert!(open > -20.0, "gate never reopened (peak {open} dBFS)");
+}
+
+/// The de-esser listens through a high-passed sidechain: a 1 kHz tone sits
+/// below a 6 kHz corner and must pass untouched, but with the corner moved
+/// under the tone the same threshold must pull it down hard.
+#[test]
+#[ignore = "requires a PipeWire daemon; run with `make test-audio`"]
+fn deesser_only_reacts_above_its_sidechain_corner() {
+    let (rig, _strip_meter, bus_meter, s, _b) = full_chain(0.5); // -6 dBFS
+    let base = rig.measure(&bus_meter, 500)[0];
+
+    let d = lm_protocol::DeessParams { enabled: true, threshold_db: -40.0, freq_hz: 6000.0, ratio: 8.0 };
+    rig.set_props(&s.control_node(), &params::filter_params(&lm_engine::filterchain::deess_pairs(&d)));
+    rig.settle(400);
+    let above = rig.measure(&bus_meter, 500)[0];
+    assert!((above - base).abs() < 2.0, "1 kHz should pass a 6 kHz de-esser: {base:.1} -> {above:.1} dBFS");
+
+    rig.set_props(&s.control_node(), &params::filter_params(&[("deess:shpf", 200.0)]));
+    rig.settle(400);
+    let keyed = rig.measure(&bus_meter, 500)[0];
+    assert!(base - keyed > 6.0, "keyed de-esser barely moved it: {base:.1} -> {keyed:.1} dBFS");
 }
 
 /// An output's EQ must shape the audio, and the limiter after it must still

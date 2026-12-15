@@ -14,6 +14,9 @@ depends=(
   gtk3
   libayatana-appindicator
 )
+optdepends=(
+  'noise-suppression-for-voice: AI DENOISE on hardware inputs (RNNoise)'
+)
 makedepends=(
   git
   rust

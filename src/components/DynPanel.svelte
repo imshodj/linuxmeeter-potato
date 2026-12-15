@@ -4,6 +4,7 @@
   import { ui } from "../lib/state/ui.svelte";
   import { grip, type Grip } from "../lib/utils/grip";
   import Knob from "./Knob.svelte";
+  import { applyPreset, matchPreset, PRESETS, type Preset } from "../lib/presets";
 
   interface Props {
     strip: StripState;
@@ -199,6 +200,33 @@
     mixer.setGateParams(strip.id, { ...strip.gate, ...GATE_DEFAULTS });
   }
 
+  // ---- enhancements ----
+  const DEESS_DEFAULTS = { thresholdDb: -30, freqHz: 6000, ratio: 6 };
+  let canDenoise = $derived(strip.kind === "hardware" && mixer.denoiseAvailable);
+  let activePreset = $derived(matchPreset(strip, mixer.denoiseAvailable));
+
+  function setDeess(patch: Partial<StripState["deess"]>, enable = true) {
+    mixer.setDeessParams(strip.id, { ...strip.deess, ...patch, ...(enable ? { enabled: true } : {}) });
+  }
+  function resetDeess() {
+    mixer.setDeessParams(strip.id, { ...strip.deess, ...DEESS_DEFAULTS });
+  }
+  /** Knobs never switch DENOISE on: that rebuilds the strip (a short dropout). */
+  function setDenoise(patch: Partial<StripState["denoise"]>) {
+    mixer.setDenoiseParams(strip.id, { ...strip.denoise, ...patch });
+  }
+  function usePreset(p: Preset) {
+    const r = applyPreset(strip, p, mixer.denoiseAvailable);
+    mixer.setGateParams(strip.id, r.gate);
+    mixer.setCompParams(strip.id, r.comp);
+    mixer.setDeessParams(strip.id, r.deess);
+    mixer.setEqParams({ strip: strip.id }, r.eq);
+    if (canDenoise) mixer.setDenoiseParams(strip.id, r.denoise);
+  }
+
+  const fmtKhz = (v: number) => `${(v / 1000).toFixed(1)} kHz`;
+  const fmtPct = (v: number) => `${Math.round(v)}%`;
+
   function close() {
     ui.dynStrip = null;
   }
@@ -216,12 +244,14 @@
 <div class="scrim" onclick={(e) => e.target === e.currentTarget && close()}>
   <div class="panel" role="dialog" aria-label="Dynamics">
     <header>
-      <div class="title">DYNAMICS <span class="sub">{strip.label}</span></div>
+      <div class="title">DYNAMICS &amp; ENHANCE <span class="sub">{strip.label}</span></div>
       <button class="closebtn" title="Close" onclick={close}>
         <svg width="11" height="11" viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.25" /></svg>
       </button>
     </header>
 
+    <div class="cols">
+    <div class="col">
     <section>
       <div class="sechead">
         <span class="secname">COMPRESSOR</span>
@@ -282,6 +312,78 @@
         <Knob label="HOLD" min={1} max={1000} taper="log" value={strip.gate.holdMs} defaultValue={50} fmt={fmtMs} onchange={(v) => setGate({ holdMs: Math.round(v) })} />
       </div>
     </section>
+    </div>
+
+    <div class="vsep"></div>
+
+    <div class="col">
+    <section>
+      <div class="sechead">
+        <span class="secname">PRESETS</span>
+      </div>
+      <div class="presets">
+        {#each PRESETS as p (p.id)}
+          <button class="enbtn preset" class:active={activePreset === p.id} title={p.title} onclick={() => usePreset(p)}>{p.label}</button>
+        {/each}
+      </div>
+    </section>
+
+    <div class="sep"></div>
+
+    <section>
+      <div class="sechead">
+        <span class="secname">AI DENOISE</span>
+        <span class="secbtns">
+          <button
+            class="enbtn"
+            class:active={strip.denoise.enabled && canDenoise}
+            aria-pressed={strip.denoise.enabled}
+            disabled={!canDenoise}
+            title={canDenoise ? "RNNoise neural noise removal (switching it rebuilds the input: a short dropout)" : ""}
+            onclick={() => setDenoise({ enabled: !strip.denoise.enabled })}
+          >
+            {strip.denoise.enabled && canDenoise ? "ON" : "OFF"}
+          </button>
+        </span>
+      </div>
+      {#if strip.kind !== "hardware"}
+        <p class="note">For hardware inputs (mics) only.</p>
+      {:else if !mixer.denoiseAvailable}
+        <p class="note">Needs RNNoise: install <code>noise-suppression-for-voice</code>, then restart the mixer.</p>
+      {:else}
+        <div class="knobs dnrow" class:dim={!strip.denoise.enabled}>
+          <Knob label="AMOUNT" min={0} max={100} value={strip.denoise.amount} defaultValue={100} fmt={fmtPct} onchange={(v) => setDenoise({ amount: Math.round(v) })} />
+          <Knob label="VOICE GATE" min={0} max={95} value={strip.denoise.voiceGate} defaultValue={0} fmt={(v) => (Math.round(v) === 0 ? "OFF" : fmtPct(v))} onchange={(v) => setDenoise({ voiceGate: Math.round(v) })} />
+          <Knob label="GRACE" min={0} max={1000} value={strip.denoise.graceMs} defaultValue={200} fmt={fmtMs} onchange={(v) => setDenoise({ graceMs: Math.round(v / 10) * 10 })} />
+        </div>
+      {/if}
+    </section>
+
+    <div class="sep"></div>
+
+    <section>
+      <div class="sechead">
+        <span class="secname">DE-ESSER</span>
+        <span class="secbtns">
+          <button class="enbtn" title="Reset de-esser to defaults" onclick={resetDeess}>RESET</button>
+          <button
+            class="enbtn"
+            class:active={strip.deess.enabled}
+            aria-pressed={strip.deess.enabled}
+            onclick={() => mixer.setDeessParams(strip.id, { ...strip.deess, enabled: !strip.deess.enabled })}
+          >
+            {strip.deess.enabled ? "ON" : "OFF"}
+          </button>
+        </span>
+      </div>
+      <div class="knobs dnrow">
+        <Knob label="THRESH" min={-60} max={0} value={strip.deess.thresholdDb} defaultValue={-30} onchange={(v) => setDeess({ thresholdDb: v })} />
+        <Knob label="FREQ" min={2000} max={12000} taper="log" value={strip.deess.freqHz} defaultValue={6000} fmt={fmtKhz} onchange={(v) => setDeess({ freqHz: Math.round(v / 100) * 100 })} />
+        <Knob label="RATIO" min={1} max={20} taper="log" value={strip.deess.ratio} defaultValue={6} fmt={(v) => `${v.toFixed(1)}:1`} onchange={(v) => setDeess({ ratio: Math.round(v * 10) / 10 })} />
+      </div>
+    </section>
+    </div>
+    </div>
   </div>
 </div>
 
@@ -296,7 +398,9 @@
     justify-content: center;
   }
   .panel {
-    width: 420px;
+    width: min(860px, calc(100vw - 24px));
+    max-height: calc(100vh - 24px);
+    overflow-y: auto;
     background: var(--bg-2);
     border: 1px solid var(--border-1);
     border-radius: 6px;
@@ -394,6 +498,47 @@
     grid-template-columns: repeat(3, 1fr);
     gap: 10px 6px;
     flex: 1;
+  }
+  .cols {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .col {
+    flex: 1 1 380px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .vsep {
+    width: 1px;
+    background: var(--border-0);
+  }
+  .presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .enbtn:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+  .note {
+    margin: 0;
+    font-size: 11px;
+    line-height: 1.4;
+    color: var(--text-3);
+  }
+  .note code {
+    font: 500 10.5px var(--mono);
+    color: var(--text-2);
+  }
+  .dnrow {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .dim {
+    opacity: 0.55;
   }
   .gaterow {
     grid-template-columns: repeat(4, 1fr);

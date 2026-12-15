@@ -4,7 +4,7 @@
  * backend. Continuous controls (fader drags) throttle IPC to one call per
  * animation frame, with a guaranteed final send.
  */
-import type { AppState, BusId, BusState, CompParams, DeviceInfo, EqParams, GateParams, LimiterParams, StripState } from "../types";
+import type { AppState, BusId, BusState, CompParams, DeessParams, DenoiseParams, DeviceInfo, EqParams, GateParams, LimiterParams, StripState } from "../types";
 import { ipc, type Target } from "../ipc";
 import { ingestFrame } from "./meters";
 
@@ -14,6 +14,8 @@ class MixerStore {
   devices = $state<DeviceInfo[]>([]);
   profileName = $state("Default");
   takeDefaultOutput = $state(false);
+  /** RNNoise is installed: hardware strips can use AI DENOISE. */
+  denoiseAvailable = $state(false);
   ready = $state(false);
   error = $state<string | null>(null);
 
@@ -70,6 +72,7 @@ class MixerStore {
     this.devices = s.devices;
     this.profileName = s.profileName;
     this.takeDefaultOutput = s.takeDefaultOutput;
+    this.denoiseAvailable = s.denoiseAvailable ?? false;
   }
 
   #find(t: Target): StripState | BusState | undefined {
@@ -147,6 +150,18 @@ class MixerStore {
     const s = this.strip(stripId);
     if (s) s.comp = params;
     void ipc.setCompParams(stripId, params);
+  }
+
+  setDenoiseParams(stripId: number, params: DenoiseParams): void {
+    const s = this.strip(stripId);
+    if (s) s.denoise = params;
+    void ipc.setDenoiseParams(stripId, params);
+  }
+
+  setDeessParams(stripId: number, params: DeessParams): void {
+    const s = this.strip(stripId);
+    if (s) s.deess = params;
+    void ipc.setDeessParams(stripId, params);
   }
 
   setEqParams(target: Target, params: EqParams): void {

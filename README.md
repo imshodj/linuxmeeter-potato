@@ -22,6 +22,11 @@ OBS, or any recorder can use.
 - A MONO button on every input that mixes left and right together, saved with
   the rest of your settings
 - EQ on every output (A1–A5, B1–B3), ahead of its limiter
+- Input enhancements in the DYN panel: **AI DENOISE** (RNNoise neural noise
+  removal on hardware inputs, with AMOUNT, an optional VOICE GATE and GRACE),
+  a **DE-ESSER** for harsh "s" sounds, and one-click **PRESETS** (Clean Voice,
+  Broadcast, Podcast, Music, Flat) that set gate, compressor, de-esser,
+  denoise and EQ together
 - A BACKUP panel: save all your settings under a name and restore them live,
   without dropping calls or recordings. Each backup is one file in
   `~/.config/linuxmeeter/backups/`, so it can be copied to another computer.
@@ -75,7 +80,8 @@ Known gap: dragging the window by its title bar doesn't work with a finger.
 
 - PipeWire ≥ 1.0 with WirePlumber (the pulse compatibility layer is used by
   most apps, but linuxmeeter itself talks native PipeWire)
-- `lsp-plugins-lv2` (gate/compressor/EQ/limiter DSP)
+- `lsp-plugins-lv2` (gate/compressor/de-esser/EQ/limiter DSP)
+- optional: `noise-suppression-for-voice` (RNNoise LADSPA, for AI DENOISE)
 - `webkit2gtk-4.1`, `gtk3`, `libayatana-appindicator` (UI shell + tray)
 
 ## Building

@@ -91,8 +91,8 @@
       />
       <PanelButton
         label="DYN"
-        title="Open dynamics (gate + compressor)"
-        active={strip.gate.enabled || strip.comp.enabled}
+        title="Open dynamics and enhancements (gate, compressor, AI denoise, de-esser, presets)"
+        active={strip.gate.enabled || strip.comp.enabled || strip.deess.enabled || (strip.denoise.enabled && mixer.denoiseAvailable)}
         onclick={() => (ui.dynStrip = strip.id)}
       />
       <PanelButton

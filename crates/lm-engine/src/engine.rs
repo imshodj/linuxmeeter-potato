@@ -73,6 +73,8 @@ struct Engine {
     seq: u32,
     /// Whether the 30 Hz drain emits. Off while the window is hidden.
     meters_on: bool,
+    /// Path of the RNNoise LADSPA plugin, if installed (DENOISE).
+    rnnoise: Option<String>,
 }
 
 impl Engine {
@@ -179,6 +181,8 @@ impl Engine {
                 gate: GateParams::default(),
                 comp: CompParams::default(),
                 eq: EqParams::default(),
+                denoise: Default::default(),
+                deess: Default::default(),
             });
             next_id += 1;
         }
@@ -197,6 +201,8 @@ impl Engine {
                 gate: GateParams::default(),
                 comp: CompParams::default(),
                 eq: EqParams::default(),
+                denoise: Default::default(),
+                deess: Default::default(),
             });
             next_id += 1;
         }
@@ -267,13 +273,21 @@ impl Engine {
     }
 
     fn load_strip_module(&mut self, strip: &StripState) {
+        let denoise = self.rnnoise.as_deref().filter(|_| strip.denoise.enabled);
         let args = match (&strip.kind, &strip.hw_key) {
-            (StripKind::Hardware, Some(hw)) => hardware_strip_args(&strip.node_base(), &strip.label, hw),
+            (StripKind::Hardware, Some(hw)) => hardware_strip_args(&strip.node_base(), &strip.label, hw, denoise),
             // Unassigned hardware slot: nothing to capture until a device is picked.
             (StripKind::Hardware, None) => return,
             (StripKind::Virtual, _) => virtual_strip_args(&strip.node_base(), &strip.label, false),
         };
-        match LoadedModule::load(&self.context, "libpipewire-module-filter-chain", &args) {
+        let mut loaded = LoadedModule::load(&self.context, "libpipewire-module-filter-chain", &args);
+        if let (Err(e), Some(_), Some(hw)) = (&loaded, denoise, strip.hw_key.as_deref()) {
+            // A broken or incompatible RNNoise build must not cost the mic.
+            tracing::warn!("strip {} with DENOISE failed ({e}); loading without it", strip.label);
+            let args = hardware_strip_args(&strip.node_base(), &strip.label, hw, None);
+            loaded = LoadedModule::load(&self.context, "libpipewire-module-filter-chain", &args);
+        }
+        match loaded {
             Ok(m) => {
                 self.strip_modules.insert(strip.id, m);
             }
@@ -396,6 +410,19 @@ impl Engine {
         self.set_props(&strip.control_node(), &params::filter_params(&pairs));
     }
 
+    fn apply_deess(&self, strip: &StripState) {
+        let pairs = crate::filterchain::deess_pairs(&strip.deess);
+        self.set_props(&strip.control_node(), &params::filter_params(&pairs));
+    }
+
+    fn apply_denoise(&self, strip: &StripState) {
+        if !strip.denoise.enabled || self.rnnoise.is_none() {
+            return; // no `dn` node in the graph
+        }
+        let pairs = crate::filterchain::denoise_pairs(&strip.denoise);
+        self.set_props(&strip.control_node(), &params::filter_params(&pairs));
+    }
+
     fn apply_mono(&self, strip: &StripState) {
         let pairs = crate::filterchain::mono_gains(strip.mono);
         self.set_props(&strip.control_node(), &params::filter_params(&pairs));
@@ -433,6 +460,8 @@ impl Engine {
             self.apply_mono(s);
             self.apply_gate(s);
             self.apply_comp(s);
+            self.apply_deess(s);
+            self.apply_denoise(s);
             self.apply_eq(Target::Strip { strip: s.id });
             self.apply_strip_mutes();
         }
@@ -531,6 +560,32 @@ impl Engine {
                 if let Some(s) = self.app.strips.iter().find(|s| s.id == strip) {
                     self.apply_comp(s);
                 }
+            }
+            EngineCommand::SetDeessParams { strip, params } => {
+                if let Some(s) = self.app.strips.iter_mut().find(|s| s.id == strip) {
+                    s.deess = params;
+                }
+                if let Some(s) = self.app.strips.iter().find(|s| s.id == strip) {
+                    self.apply_deess(s);
+                }
+                self.dirty = true;
+            }
+            EngineCommand::SetDenoiseParams { strip, params } => {
+                let Some(s) = self.app.strips.iter_mut().find(|s| s.id == strip) else { return };
+                if s.kind != StripKind::Hardware {
+                    return; // reloading a virtual strip would knock apps off its sink
+                }
+                let toggled = s.denoise.enabled != params.enabled;
+                s.denoise = params;
+                if toggled {
+                    // RNNoise is only in the graph while on: rebuild the strip.
+                    // The new control node gets every param when it binds.
+                    self.reload_strip(strip);
+                    self.send_state();
+                } else if let Some(s) = self.app.strips.iter().find(|s| s.id == strip) {
+                    self.apply_denoise(s);
+                }
+                self.dirty = true;
             }
             EngineCommand::SetEqParams { target, params } => {
                 tracing::debug!(
@@ -631,7 +686,7 @@ impl Engine {
             let Some(old) = self.app.strips.iter_mut().find(|s| s.id == new.id) else { continue };
             if new.kind == StripKind::Hardware {
                 new.online = new.hw_key.as_deref().is_some_and(|k| self.model.node_by_name(k).is_some());
-                if new.hw_key != old.hw_key {
+                if new.hw_key != old.hw_key || new.denoise.enabled != old.denoise.enabled {
                     moved_strips.push(new.id);
                 }
             }
@@ -771,7 +826,17 @@ fn run(
         dirty: false,
         seq: 0,
         meters_on: true,
+        rnnoise: None,
     }));
+    {
+        let mut e = engine.borrow_mut();
+        e.rnnoise = crate::filterchain::find_rnnoise().map(|p| p.to_string_lossy().into_owned());
+        e.app.denoise_available = e.rnnoise.is_some();
+        match &e.rnnoise {
+            Some(p) => tracing::info!("RNNoise found at {p}: DENOISE available"),
+            None => tracing::info!("RNNoise ({}) not found: DENOISE unavailable", crate::filterchain::RNNOISE_LIB),
+        }
+    }
 
     // --- registry events -> model + binding + reconcile ---
     let _reg_listener = {

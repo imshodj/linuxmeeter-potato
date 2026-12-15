@@ -214,11 +214,26 @@ Buses carry the same `EqParams` (EQ → limiter) with bands 4–7 left flat.
 
 ### Mono switch
 
-Input strips run **mono switch → gate → comp → EQ**. The switch is two builtin
+Input strips run **mono switch → [denoise] → gate → comp → de-ess → EQ**. The switch is two builtin
 `mixer` nodes (`monol`, `monor`) fed by both channels through `copy` nodes (`inl`,
 `inr`), because a filter-chain graph input maps to exactly one port. Stereo is
 gains 1/0 and 0/1; mono is 0.5 on all four (`filterchain::mono_gains`), written as
 `monol:Gain 1` etc. Props like any other control.
+
+### Input enhancements
+
+- **De-esser** (`deess` node): a second LSP `compressor_stereo` whose sidechain is
+  high-passed (`shpm`/`shpf`) with fast timing; `filterchain::deess_pairs`. Always in
+  the graph, bypassed via `deess:enabled`. Tests that want a transparent strip must
+  disable it too.
+- **AI denoise** (`dn` node): RNNoise from `noise-suppression-for-voice`
+  (`librnnoise_ladspa.so`, label `noise_suppressor_stereo`), found at startup by
+  `filterchain::find_rnnoise` → `AppState.denoiseAvailable`. Hardware strips only, and
+  only in the graph while on, so toggling it is a `reload_strip` (reloading a virtual
+  strip would knock apps off its sink). AMOUNT drives the plugin's `Dry Mix` (≥ 1.21).
+  If a module with it fails to load, the strip loads without it.
+- **Presets** (`src/lib/presets.ts`) are frontend-only: they write gate/comp/deess/
+  denoise and EQ bands 0–3 through the normal commands, never the color pad's 4–7.
 
 ### Persistence
 
