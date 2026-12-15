@@ -17,6 +17,9 @@
   .pbtn {
     height: 19px;
     width: 30px;
+    min-width: 0;
+    padding: 0;
+    overflow: hidden;
     font: 500 9px var(--mono);
     letter-spacing: 0.05em;
     background: var(--bg-3);
@@ -35,7 +38,7 @@
     border-color: var(--accent);
   }
   :global([data-touch]) .pbtn {
-    flex: 1;
+    width: auto;
     height: 36px;
     font-size: 12px;
   }

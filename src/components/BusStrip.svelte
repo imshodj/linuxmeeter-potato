@@ -125,8 +125,10 @@
     flex-direction: column;
     gap: 3px;
   }
+  /* Beside the knob there is room for one finger-sized button across. */
   :global([data-touch]) .panelbtns {
-    flex-direction: row;
+    flex: 1;
+    min-width: 0;
     gap: 5px;
   }
   :global([data-touch]) .strip {

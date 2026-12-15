@@ -199,8 +199,10 @@
     gap: 6px 0;
     padding: 0;
   }
+  /* EQ DYN XY FX don't fit across the column at finger size: two by two. */
   :global([data-touch]) .panelbtns {
-    flex-direction: row;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     width: 100%;
     gap: 5px;
     margin: 0;
