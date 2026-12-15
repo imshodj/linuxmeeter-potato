@@ -41,6 +41,10 @@ export interface Ipc {
    *  caller to apply. `ui` is the current ones, for the automatic undo copy.
    *  `needsRestart`: the backup has other strips or buses; finish with repair(). */
   restoreBackup(name: string, ui: UiPrefs): Promise<{ ui: UiPrefs; needsRestart: boolean }>;
+  /** Copies a backup file picked from anywhere into the backups folder and
+   *  returns the name it got there, ready for restoreBackup(). Rejects a file
+   *  that is not a linuxmeeter backup without copying it. */
+  importBackup(fileName: string, text: string): Promise<string>;
   deleteBackup(name: string): Promise<void>;
   openBackupFolder(): Promise<void>;
   /** Subscribe to meter frames; returns unsubscribe. */
@@ -79,6 +83,7 @@ function tauriIpc(): Ipc {
     listBackups: () => invoke("list_backups"),
     saveBackup: (name, ui) => invoke("save_backup", { name, ui }),
     restoreBackup: (name, ui) => invoke("restore_backup", { name, ui }),
+    importBackup: (fileName, text) => invoke("import_backup", { fileName, text }),
     deleteBackup: (name) => invoke("delete_backup", { name }),
     openBackupFolder: () => invoke("open_backup_folder"),
     onMeters: (cb) => {

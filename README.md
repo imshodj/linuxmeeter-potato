@@ -24,7 +24,11 @@ OBS, or any recorder can use.
 - EQ on every output (A1–A5, B1–B3), ahead of its limiter
 - A BACKUP panel: save all your settings under a name and restore them live,
   without dropping calls or recordings. Each backup is one file in
-  `~/.config/linuxmeeter/backups/`, so it can be copied to another computer
+  `~/.config/linuxmeeter/backups/`, so it can be copied to another computer.
+  Every backup in the list has its own RESTORE button, and RESTORE FROM FILE…
+  picks a backup file from anywhere (a USB stick, another machine) and restores
+  it, keeping a copy in the list. Each restore first saves “Before last
+  restore”, so restoring that one undoes it
 - The voice color pad tucks away behind each input's XY button
 - A COLORS panel: six presets, or pick your own accent, background, text, meter,
   mute and solo colors, previewed live and remembered

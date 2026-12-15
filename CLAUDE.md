@@ -235,7 +235,9 @@ there). Saving asks the engine for a `Snapshot`, because `State` events lag behi
 DSP changes. `Engine::restore` applies in place and reloads only modules whose device
 changed: replacing a B bus's node makes WirePlumber move a running call's mic to the raw
 hardware, bypassing the mixer and its mutes. A backup with different strips or buses falls
-back to a restart. Every restore first saves "Before last restore".
+back to a restart. Every restore first saves "Before last restore". RESTORE FROM FILE reads a
+picked file in the webview (`<input type="file">`, no dialog plugin) and `import_backup` copies it
+into `backups/` under a free name after checking it parses, then restores it like any other.
 
 ## Conventions and gotchas
 

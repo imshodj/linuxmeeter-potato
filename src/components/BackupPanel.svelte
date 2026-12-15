@@ -17,13 +17,14 @@
   onMount(() => void run(refresh));
 
   /** One action at a time, with its outcome shown. */
-  async function run(action: () => Promise<unknown>, done?: string) {
+  async function run(action: () => Promise<unknown>, done?: string | (() => string)) {
     if (busy) return;
     busy = true;
     asking = null;
     try {
       await action();
-      note = done ? { text: done, bad: false } : null;
+      const text = typeof done === "function" ? done() : done;
+      note = text ? { text, bad: false } : null;
     } catch (e) {
       note = { text: e instanceof Error ? e.message : String(e), bad: true };
     } finally {
@@ -56,14 +57,34 @@
     return false;
   }
 
+  async function apply(name: string) {
+    const r = await ipc.restoreBackup(name, exportPrefs());
+    importPrefs(r.ui);
+    if (r.needsRestart) await ipc.repair();
+    else await refresh();
+  }
+
+  const undoHint = "To undo, restore “Before last restore”.";
+
   function restore(b: BackupInfo) {
     if (!confirmed(`restore ${b.name}`)) return;
+    void run(() => apply(b.name), `Restored “${b.name}”. ${undoHint}`);
+  }
+
+  let picker: HTMLInputElement;
+
+  /** A backup file from anywhere (another computer, a USB stick, an old copy):
+   *  picking it is the confirmation, so it is restored straight away. It is
+   *  also kept in the list, so it can be restored again later. */
+  function restoreFile() {
+    const file = picker.files?.[0];
+    picker.value = ""; // picking the same file again still fires
+    if (!file) return;
+    let name = file.name;
     void run(async () => {
-      const r = await ipc.restoreBackup(b.name, exportPrefs());
-      importPrefs(r.ui);
-      if (r.needsRestart) await ipc.repair();
-      else await refresh();
-    }, `Restored “${b.name}”. To undo, restore “Before last restore”.`);
+      name = await ipc.importBackup(file.name, await file.text());
+      await apply(name);
+    }, () => `Restored “${name}” from the file. ${undoHint}`);
   }
 
   function remove(b: BackupInfo) {
@@ -87,6 +108,11 @@
     <button class="btn" type="submit" disabled={busy}>SAVE</button>
   </form>
   <p>Saves every mixer setting, plus your colors and layout.</p>
+
+  <input bind:this={picker} type="file" accept=".toml" hidden onchange={restoreFile} />
+  <button class="btn file" disabled={busy} title="Pick a backup file from anywhere, such as one copied from another computer, and restore it" onclick={() => picker.click()}>
+    RESTORE FROM FILE…
+  </button>
 
   {#if note}
     <p class="note" class:bad={note.bad} role="status">{note.text}</p>
@@ -121,6 +147,9 @@
     flex: 1;
   }
   form .btn {
+    height: 24px;
+  }
+  .file {
     height: 24px;
   }
   p {

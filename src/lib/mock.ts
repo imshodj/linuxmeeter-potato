@@ -243,6 +243,16 @@ export const mockIpc: Ipc = {
     for (const cb of stateSubs) cb(structuredClone(state));
     return Promise.resolve({ ui: b.ui, needsRestart: false });
   },
+  importBackup: (fileName, text) => {
+    // No TOML parser here: any non-empty file stands in for a backup of the
+    // current mixer.
+    if (!text.trim()) return Promise.reject("That file is damaged or is not a linuxmeeter backup.");
+    const base = fileName.replace(/\.toml$/, "").replace(/[/\\]/g, "_").slice(0, 54).trim() || "Imported";
+    let name = base;
+    for (let n = 2; backups.has(name); n++) name = `${base} (${n})`;
+    backups.set(name, { savedMs: Date.now(), ui: {}, state: JSON.parse(JSON.stringify(state)) });
+    return Promise.resolve(name);
+  },
   deleteBackup: (name) => {
     backups.delete(name);
     return Promise.resolve();

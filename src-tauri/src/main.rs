@@ -153,6 +153,15 @@ fn restore_backup(data: tauri::State<AppData>, name: String, ui: UiPrefs) -> Res
     Ok(Restored { ui: b.ui, needs_restart })
 }
 
+/// A backup file the user picked from anywhere: copied into the backups
+/// folder, then restored. Returns the name it was given there.
+#[tauri::command]
+fn import_backup(file_name: String, text: String) -> Result<String, String> {
+    let dir = backup::dir();
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    backup::import(&dir, &file_name, &text)
+}
+
 #[tauri::command]
 fn delete_backup(name: String) -> Result<(), String> {
     backup::delete(&backup::dir(), &name)
@@ -303,6 +312,7 @@ fn main() {
             list_backups,
             save_backup,
             restore_backup,
+            import_backup,
             delete_backup,
             open_backup_folder,
         ])

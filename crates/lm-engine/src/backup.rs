@@ -61,7 +61,11 @@ pub fn save(dir: &Path, name: &str, mixer: Profile, ui: BTreeMap<String, String>
 
 pub fn load(dir: &Path, name: &str) -> Result<Backup, String> {
     let text = fs::read_to_string(path(dir, name)?).map_err(|e| format!("Could not read the backup: {e}"))?;
-    let mut b: Backup = toml::from_str(&text).map_err(|e| {
+    parse(&text, name)
+}
+
+fn parse(text: &str, name: &str) -> Result<Backup, String> {
+    let mut b: Backup = toml::from_str(text).map_err(|e| {
         tracing::warn!("backup {name}: {e}");
         "That file is damaged or is not a linuxmeeter backup.".to_string()
     })?;
@@ -70,6 +74,34 @@ pub fn load(dir: &Path, name: &str) -> Result<Backup, String> {
     }
     b.mixer.normalize();
     Ok(b)
+}
+
+/// Copies a backup file picked from anywhere into the folder, so it shows in
+/// the list and can be restored like any other. `file_name` is the picked
+/// file's name; the backup is named after it, made unique. Returns that name.
+pub fn import(dir: &Path, file_name: &str, text: &str) -> Result<String, String> {
+    parse(text, file_name)?;
+    let base = name_from_file(file_name);
+    let name = (1..)
+        .map(|n| if n == 1 { base.clone() } else { format!("{base} ({n})") })
+        .find(|n| !path(dir, n).map(|p| p.exists()).unwrap_or(true))
+        .expect("an unused name");
+    atomic_write(&path(dir, &name)?, text).map_err(|e| format!("Could not copy the backup: {e}"))?;
+    Ok(name)
+}
+
+/// A valid backup name from any file name: no extension, no slashes or
+/// control characters, no leading dot, short enough to take a " (n)" suffix.
+fn name_from_file(file_name: &str) -> String {
+    let stem = file_name.strip_suffix(".toml").unwrap_or(file_name);
+    let clean: String = stem
+        .chars()
+        .map(|c| if c == '/' || c == '\\' || c.is_control() { '_' } else { c })
+        .take(54)
+        .collect();
+    let clean = clean.trim().trim_start_matches('.').trim().to_string();
+    // The undo copy is overwritten by every restore; an import must not be.
+    if clean.is_empty() || clean == UNDO { "Imported".into() } else { clean }
 }
 
 pub fn delete(dir: &Path, name: &str) -> Result<(), String> {
@@ -157,6 +189,25 @@ mod tests {
             assert!(path(&t.0, bad).is_err(), "{bad:?}");
         }
         assert!(path(&t.0, "Días & noches (2)").is_ok());
+    }
+
+    #[test]
+    fn imports_a_picked_file_under_a_free_name() {
+        let t = Temp::new("import");
+        save(&t.0, "Stream", mixer(), BTreeMap::new()).unwrap();
+        let text = fs::read_to_string(t.0.join("Stream.toml")).unwrap();
+
+        assert_eq!(import(&t.0, "Stream.toml", &text).unwrap(), "Stream (2)");
+        assert_eq!(import(&t.0, "Stream.toml", &text).unwrap(), "Stream (3)");
+        assert_eq!(import(&t.0, "../.evil/x.toml", &text).unwrap(), "_.evil_x");
+        assert_eq!(import(&t.0, ".toml", &text).unwrap(), "Imported");
+        assert_eq!(import(&t.0, &format!("{UNDO}.toml"), &text).unwrap(), "Imported (2)");
+        assert_eq!(import(&t.0, &format!("{}.toml", "y".repeat(80)), &text).unwrap(), "y".repeat(54));
+        assert!(load(&t.0, "Stream (2)").is_ok());
+        assert_eq!(list(&t.0).len(), 7);
+
+        assert!(import(&t.0, "notes.toml", "hello").unwrap_err().contains("damaged"));
+        assert!(!t.0.join("notes.toml").exists(), "a bad file is not copied");
     }
 
     #[test]
