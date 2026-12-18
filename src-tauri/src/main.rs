@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod instance;
+mod stuck_capture;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::collections::BTreeMap;
@@ -122,9 +123,21 @@ static RESTART: AtomicBool = AtomicBool::new(false);
 /// Rebuild everything from the saved profile: virtual devices, links, volumes
 /// and the default output. A whole fresh process, because that also recovers
 /// from a lost PipeWire connection or a dead engine thread.
-#[tauri::command]
+///
+/// First reopen any jammed capture card (see [`stuck_capture`]). That runs
+/// while the mixer is still up, because the mixer may be what holds the card
+/// open; `async` keeps the ~2 s check off the main thread.
+#[tauri::command(async)]
 fn repair(app: tauri::AppHandle) {
-    tracing::info!("repair requested; restarting the mixer");
+    tracing::info!("repair requested; checking capture cards");
+    let (fixed, failed) = stuck_capture::fix();
+    if !fixed.is_empty() {
+        tracing::info!("reopened jammed capture cards: {}", fixed.join(", "));
+    }
+    if !failed.is_empty() {
+        tracing::warn!("capture cards still jammed (replug them): {}", failed.join(", "));
+    }
+    tracing::info!("restarting the mixer");
     RESTART.store(true, Ordering::SeqCst);
     app.exit(0);
 }
