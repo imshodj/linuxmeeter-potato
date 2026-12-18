@@ -76,7 +76,7 @@
     <button
       class="toggle repair"
       disabled={repairing}
-      title="Faders or sound not working? Reopens any jammed capture card (silent or buzzing), then restarts the mixer and reconnects everything. Keeps your settings; sound drops for a few seconds."
+      title="Faders or sound not working? Restarts the mixer and reconnects everything. Keeps your settings; sound drops for a few seconds."
       onclick={repair}
     >
       {repairing ? "FIXING…" : "FIX AUDIO"}
