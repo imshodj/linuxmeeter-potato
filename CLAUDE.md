@@ -255,6 +255,14 @@ covers crashes, keeping the zero-`lm.*` invariant. An **empty Carla rack is sile
 so new projects start with Carla's internal `audiogain_s` at unity.
 `cargo run -p lm-engine --example fx_probe` starts one rack headless for poking at.
 
+### Strip view and top bar
+
+Collapsed inputs and buses live in `stripview.svelte.ts` (localStorage, carried in backups).
+"Unplugged" is derived in the frontend (`mixer.isMissing`: a picked device absent from
+`devices`), since the engine's bus `online` only means a device was picked. SETUPS in the
+top bar lists the same files as the BACKUP panel and restores through `state/setups.ts`;
+`AppState.profileName` is not shown.
+
 ### Persistence
 
 TOML under `~/.config/linuxmeeter/`: `config.toml` (last profile) and

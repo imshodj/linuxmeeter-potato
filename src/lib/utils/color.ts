@@ -135,8 +135,8 @@ export function themeVars(c: ThemeColors): Record<string, string> {
   if (changed("background") || changed("text")) {
     const text = contrast(c.text, c.background) >= MIN_TEXT_CONTRAST ? c.text : inkOn(c.background);
     vars["--text-1"] = text;
-    vars["--text-2"] = mix(text, c.background, 0.34);
-    vars["--text-3"] = mix(text, c.background, 0.62);
+    vars["--text-2"] = mix(text, c.background, 0.28);
+    vars["--text-3"] = mix(text, c.background, 0.46);
   }
 
   if (changed("meterLow")) vars["--meter-green"] = c.meterLow;

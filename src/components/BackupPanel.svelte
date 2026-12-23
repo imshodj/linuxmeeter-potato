@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { ipc, type BackupInfo } from "../lib/ipc";
-  import { exportPrefs, importPrefs } from "../lib/state/prefs";
+  import { exportPrefs } from "../lib/state/prefs";
+  import { loadSetup } from "../lib/state/setups";
   import SidePanel from "./SidePanel.svelte";
 
   let backups = $state.raw<BackupInfo[]>([]);
@@ -58,10 +59,7 @@
   }
 
   async function apply(name: string) {
-    const r = await ipc.restoreBackup(name, exportPrefs());
-    importPrefs(r.ui);
-    if (r.needsRestart) await ipc.repair();
-    else await refresh();
+    if (await loadSetup(name)) await refresh();
   }
 
   const undoHint = "To undo, restore “Before last restore”.";

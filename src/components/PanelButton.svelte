@@ -20,8 +20,8 @@
     min-width: 0;
     padding: 0;
     overflow: hidden;
-    font: 500 9px var(--mono);
-    letter-spacing: 0.05em;
+    font: 500 10px var(--mono);
+    letter-spacing: 0.02em;
     background: var(--bg-3);
     color: var(--text-3);
     border: 1px solid var(--border-0);

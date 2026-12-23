@@ -15,10 +15,15 @@ OBS, or any recorder can use.
 ## What this fork adds
 
 - 5 hardware + 3 virtual inputs, and 8 buses (A1–A5, B1–B3)
+- A short top bar: SETUPS switches between saved setups, and SETTINGS holds
+  size, FIT, TOUCH, autostart, colors and backups
 - A window you can resize from any edge, UI zoom from 50–200%, and FIT
 - Multi-touch: move several faders, knobs and buttons at once, plus a TOUCH
   layout with finger-sized controls
-- Inputs that collapse to a slim bar, one at a time or all the unused ones at once
+- Inputs and outputs that collapse to a slim bar, one at a time or all the
+  unused ones at once. Unused ones start collapsed
+- A strip whose device was unplugged says so, and FIX AUDIO lights up when the
+  device comes back
 - A MONO button on every input that mixes left and right together, saved with
   the rest of your settings
 - EQ on every output (A1–A5, B1–B3), ahead of its limiter

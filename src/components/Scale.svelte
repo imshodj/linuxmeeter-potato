@@ -30,7 +30,7 @@
     justify-content: flex-end;
     gap: 3px;
     width: 100%;
-    font: 500 9px var(--mono);
+    font: 500 10px var(--mono);
     color: var(--text-3);
   }
   .tick i {

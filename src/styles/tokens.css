@@ -17,8 +17,8 @@
 
   /* ---- text ---- */
   --text-1: #E8EAED;
-  --text-2: #9BA1AB;
-  --text-3: #5C616B;
+  --text-2: #A9AFB9;
+  --text-3: #868C97;
 
   /* ---- accent: amber ---- */
   --accent:      #FFB020;
@@ -53,6 +53,6 @@
 /* TOUCH layout (src/lib/state/touch.svelte.ts). */
 :root[data-touch] {
   --strip-w: 196px;
-  --bus-w: 100px;
+  --bus-w: 128px;
   --topbar-h: 48px;
 }

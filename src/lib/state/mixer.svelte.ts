@@ -22,11 +22,17 @@ class MixerStore {
   ready = $state(false);
   error = $state<string | null>(null);
 
+  /** Devices in use that were unplugged and have come back. Sound may need
+   *  FIX AUDIO to return, so the top bar points at it. */
+  returned = $state.raw<readonly string[]>([]);
+
   anySolo = $derived(this.strips.some((s) => s.solo));
 
   /** Per-target pending gain send (rAF-throttled). */
   #pendingGain = new Map<string, { target: Target; db: number }>();
   #flushScheduled = false;
+  /** In-use devices that disappeared while we were running. */
+  #lost = new Set<string>();
   /** Targets with an active drag: incoming backend echoes are ignored for these. */
   #dragging = new Set<string>();
 
@@ -72,6 +78,15 @@ class MixerStore {
       this.strips = s.strips;
       this.buses = s.buses;
     }
+    const now = new Set(s.devices.map((d) => d.nodeName));
+    const used = new Set([...s.strips.map((x) => x.hwKey), ...s.buses.map((x) => x.targetHwKey)]);
+    for (const key of this.#lost) {
+      if (!now.has(key)) continue;
+      this.#lost.delete(key);
+      if (used.has(key)) this.returned = [...this.returned, key];
+    }
+    for (const d of this.devices) if (used.has(d.nodeName) && !now.has(d.nodeName)) this.#lost.add(d.nodeName);
+    this.returned = this.returned.filter((k) => used.has(k) && now.has(k));
     this.devices = s.devices;
     this.profileName = s.profileName;
     this.takeDefaultOutput = s.takeDefaultOutput;
@@ -82,6 +97,11 @@ class MixerStore {
 
   #find(t: Target): StripState | BusState | undefined {
     return "strip" in t ? this.strips.find((s) => s.id === t.strip) : this.buses.find((b) => b.id === t.bus);
+  }
+
+  /** A device was picked but is not connected right now. */
+  isMissing(hwKey: string | null): boolean {
+    return hwKey !== null && !this.devices.some((d) => d.nodeName === hwKey);
   }
 
   strip(id: number): StripState | undefined {
@@ -194,6 +214,7 @@ class MixerStore {
   }
 
   setStripDevice(stripId: number, hwKey: string): void {
+    this.returned = this.returned.filter((k) => k !== hwKey); // picking it again reconnects it
     const s = this.strip(stripId);
     if (s) {
       s.hwKey = hwKey;
@@ -203,6 +224,7 @@ class MixerStore {
   }
 
   setBusTarget(bus: BusId, hwKey: string): void {
+    this.returned = this.returned.filter((k) => k !== hwKey);
     const b = this.bus(bus);
     if (b) {
       b.targetHwKey = hwKey;

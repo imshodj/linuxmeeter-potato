@@ -3,7 +3,7 @@
   import { mixer } from "./lib/state/mixer.svelte";
   import { ui } from "./lib/state/ui.svelte";
   import { touch } from "./lib/state/touch.svelte";
-  import { collapse, colorPads } from "./lib/state/stripview.svelte";
+  import { collapse, collapsedBuses, colorPads } from "./lib/state/stripview.svelte";
   import { installTouchTaps } from "./lib/utils/grip";
   import { zoom } from "./lib/state/zoom.svelte";
   import { FRAME } from "./lib/window";
@@ -19,6 +19,7 @@
   onMount(() => {
     touch.init();
     collapse.init();
+    collapsedBuses.init();
     colorPads.init();
     zoom.init();
     void mixer.init();

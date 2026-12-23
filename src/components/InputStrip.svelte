@@ -28,6 +28,7 @@
       ? mixer.devices.filter((d) => d.mediaClass === "Audio/Source").map((d) => ({ value: d.nodeName, label: d.description }))
       : [],
   );
+  let missing = $derived(mixer.isMissing(strip.hwKey));
   let deviceDisplay = $derived(
     strip.kind === "hardware"
       ? strip.hwKey === null
@@ -37,11 +38,12 @@
   );
 </script>
 
-<div class="strip" class:offline={!strip.online}>
+<div class="strip" class:offline={!strip.online && !missing} class:missing>
   <StripHeader
     label={strip.label}
     deviceValue={strip.hwKey}
     {deviceDisplay}
+    {missing}
     {deviceOptions}
     deviceDisabled={strip.kind === "virtual"}
     ondevicechange={(v) => mixer.setStripDevice(strip.id, v)}
@@ -140,6 +142,9 @@
     gap: 10px;
   }
   .strip.offline {
+    opacity: 0.45;
+  }
+  .strip.missing .mf {
     opacity: 0.45;
   }
   .sep {

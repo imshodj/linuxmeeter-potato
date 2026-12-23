@@ -1,6 +1,7 @@
 <script lang="ts">
   import { isHardwareBus, type BusState } from "../lib/types";
   import { mixer } from "../lib/state/mixer.svelte";
+  import { collapsedBuses } from "../lib/state/stripview.svelte";
   import { ui } from "../lib/state/ui.svelte";
   import StripHeader from "./StripHeader.svelte";
   import Meter from "./Meter.svelte";
@@ -22,24 +23,27 @@
       ? []
       : mixer.devices.filter((d) => d.mediaClass === "Audio/Sink").map((d) => ({ value: d.nodeName, label: d.description })),
   );
+  let missing = $derived(mixer.isMissing(bus.targetHwKey));
   let deviceDisplay = $derived(
     isVirtual
-      ? "virtual source"
+      ? "virtual mic"
       : bus.targetHwKey === null
         ? "select output…"
         : (mixer.devices.find((d) => d.nodeName === bus.targetHwKey)?.description ?? bus.targetHwKey),
   );
 </script>
 
-<div class="strip" class:offline={!bus.online}>
+<div class="strip" class:offline={!bus.online && !missing} class:missing>
   <StripHeader
     label={bus.label}
     busBadge={bus.id}
     deviceValue={bus.targetHwKey}
     {deviceDisplay}
+    {missing}
     {deviceOptions}
     deviceDisabled={isVirtual}
     ondevicechange={(v) => mixer.setBusTarget(bus.id, v)}
+    oncollapse={() => collapsedBuses.set([bus.id], true)}
   />
 
   <div class="mf">
@@ -99,6 +103,9 @@
     gap: 10px;
   }
   .strip.offline {
+    opacity: 0.45;
+  }
+  .strip.missing .mf {
     opacity: 0.45;
   }
   .sep {

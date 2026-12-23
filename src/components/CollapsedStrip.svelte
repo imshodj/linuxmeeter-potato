@@ -1,34 +1,45 @@
 <script lang="ts">
-  import type { StripState } from "../lib/types";
-  import { collapse } from "../lib/state/stripview.svelte";
+  import type { MeterKey } from "../lib/types";
   import Meter from "./Meter.svelte";
 
   interface Props {
-    strip: StripState;
+    label: string;
+    /** Bus id (A1…), shown above the name. */
+    badge?: string;
+    meterKey: MeterKey;
+    online: boolean;
+    /** Its device was picked but is not connected. */
+    missing?: boolean;
+    mute: boolean;
+    solo?: boolean;
+    mono?: boolean;
+    onexpand: () => void;
   }
-  let { strip }: Props = $props();
+  let { label, badge, meterKey, online, missing = false, mute, solo = false, mono = false, onexpand }: Props = $props();
 </script>
 
-<div class="mini" class:offline={!strip.online}>
+<div class="mini" class:offline={!online}>
   <button
     class="expand"
-    title="Expand {strip.label}"
-    aria-label="Expand {strip.label}"
+    title="Expand {label}"
+    aria-label="Expand {label}"
     aria-expanded="false"
-    onclick={() => collapse.set([strip.id], false)}
+    onclick={onexpand}
   >
     <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
       <path d="M4 2.5L6.5 5L4 7.5" stroke="currentColor" stroke-width="1.25" />
     </svg>
-    <span class="name">{strip.label}</span>
+    {#if badge}<span class="badge">{badge}</span>{/if}
+    {#if label !== badge}<span class="name">{label}</span>{/if}
   </button>
   <!-- Still live: show signal, and why it might be silent. -->
-  {#if strip.online}
-    <div class="level"><Meter key={`s:${strip.id}`} /></div>
+  {#if online && !missing}
+    <div class="level"><Meter key={meterKey} /></div>
   {/if}
-  {#if strip.mute}<span class="flag m" title="Muted">M</span>{/if}
-  {#if strip.solo}<span class="flag s" title="Solo">S</span>{/if}
-  {#if strip.mono}<span class="flag mono" title="Mono">MO</span>{/if}
+  {#if missing}<span class="flag m" title="Its device is unplugged">!</span>{/if}
+  {#if mute}<span class="flag m" title="Muted">M</span>{/if}
+  {#if solo}<span class="flag s" title="Solo">S</span>{/if}
+  {#if mono}<span class="flag mono" title="Mono">MO</span>{/if}
 </div>
 
 <style>
@@ -66,6 +77,10 @@
   }
   .expand svg {
     flex: none;
+  }
+  .badge {
+    font: 600 10px var(--mono);
+    color: var(--accent);
   }
   .name {
     writing-mode: vertical-rl;

@@ -13,16 +13,18 @@
     deviceOptions: Option[];
     ondevicechange?: (value: string) => void;
     deviceDisabled?: boolean;
+    /** The picked device is not connected. */
+    missing?: boolean;
     /** Shows a collapse button when given. */
     oncollapse?: () => void;
   }
-  let { label, busBadge, deviceValue, deviceDisplay, deviceOptions, ondevicechange, deviceDisabled, oncollapse }: Props = $props();
+  let { label, busBadge, deviceValue, deviceDisplay, deviceOptions, ondevicechange, deviceDisabled, missing, oncollapse }: Props = $props();
 </script>
 
 <div class="head">
-  <div class="nrow">
+  <div class="nrow" class:narrow={!!busBadge}>
     {#if busBadge}<span class="busid">{busBadge}</span>{/if}
-    <div class="name">{label}</div>
+    <div class="name" title={label}>{label}</div>
     {#if oncollapse}
       <button class="collapse" title="Collapse {label}" aria-label="Collapse {label}" aria-expanded="true" onclick={oncollapse}>
         <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
@@ -37,6 +39,7 @@
     options={deviceOptions}
     onchange={ondevicechange}
     disabled={deviceDisabled}
+    {missing}
   />
 </div>
 
@@ -81,6 +84,23 @@
   .collapse:hover {
     background: var(--bg-4);
     color: var(--text-1);
+  }
+  /* Output strips are too slim for name and button side by side: the button
+     covers the end of the name while pointed at. */
+  :global(:root:not([data-touch])) .narrow {
+    position: relative;
+  }
+  :global(:root:not([data-touch])) .narrow .collapse {
+    position: absolute;
+    right: 0;
+    top: 50%;
+    margin: -9px -4px 0 0;
+    background: var(--bg-4);
+    opacity: 0;
+  }
+  :global(:root:not([data-touch])) .narrow:hover .collapse,
+  .narrow .collapse:focus-visible {
+    opacity: 1;
   }
   :global([data-touch]) .collapse {
     width: 44px;

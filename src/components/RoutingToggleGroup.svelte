@@ -34,7 +34,7 @@
     height: 20px;
     min-width: 0;
     padding: 0;
-    font: 500 9px var(--mono);
+    font: 500 10px var(--mono);
     letter-spacing: 0.02em;
     background: var(--bg-3);
     color: var(--text-3);

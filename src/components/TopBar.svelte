@@ -6,6 +6,8 @@
   import { ui } from "../lib/state/ui.svelte";
   import { zoom } from "../lib/state/zoom.svelte";
   import { startDragging, toggleMaximize } from "../lib/window";
+  import Popover from "./Popover.svelte";
+  import SetupsMenu from "./SetupsMenu.svelte";
   import WindowControls from "./WindowControls.svelte";
 
   let autostart = $state(false);
@@ -40,12 +42,7 @@
 <header class="topbar" {onmousedown}>
   <div class="wordmark">LINUXMEETER</div>
   <div class="center">
-    <button class="chip" title="Profile">
-      {mixer.profileName}
-      <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
-        <path d="M2.5 4l2.5 2.5L7.5 4" stroke="currentColor" stroke-width="1.25" />
-      </svg>
-    </button>
+    <SetupsMenu />
     <button
       class="toggle"
       class:active={mixer.takeDefaultOutput}
@@ -57,65 +54,41 @@
     </button>
     <button
       class="toggle"
-      class:active={autostart}
-      aria-pressed={autostart}
-      title="Start linuxmeeter (minimized to tray) at login so virtual devices always exist"
-      onclick={toggleAutostart}
-    >
-      AUTOSTART
-    </button>
-    <button
-      class="toggle"
-      class:active={touch.on}
-      aria-pressed={touch.on}
-      title="Finger-sized layout for touchscreens"
-      onclick={() => touch.toggle()}
-    >
-      TOUCH
-    </button>
-    <button
-      class="toggle repair"
+      class:attention={mixer.returned.length > 0}
       disabled={repairing}
-      title="Faders or sound not working? Restarts the mixer and reconnects everything. Keeps your settings; sound drops for a few seconds."
+      title={mixer.returned.length > 0
+        ? "A device was plugged back in. If it is silent, press this to reconnect it. Keeps your settings; sound drops for a few seconds."
+        : "Faders or sound not working? Restarts the mixer and reconnects everything. Keeps your settings; sound drops for a few seconds."}
       onclick={repair}
     >
       {repairing ? "FIXING…" : "FIX AUDIO"}
     </button>
   </div>
-  <div class="zoom" title="UI scale (Ctrl + scroll, Ctrl +/−, Ctrl 0 resets)">
-    <button class="zbtn" title="Smaller" onclick={() => zoom.step(-1)}>−</button>
-    <button class="zval" title="Reset to 100%" onclick={() => zoom.set(1)}>{Math.round(zoom.level * 100)}%</button>
-    <button class="zbtn" title="Larger" onclick={() => zoom.step(1)}>+</button>
-    <button
-      class="toggle"
-      class:active={zoom.fit}
-      aria-pressed={zoom.fit}
-      title="Scale the whole mixer to fit the window"
-      onclick={() => zoom.toggleFit()}
-    >
-      FIT
-    </button>
-  </div>
-  <button
-    class="toggle"
-    class:active={ui.side === "colors"}
-    aria-pressed={ui.side === "colors"}
-    title="Change the mixer's colors"
-    onclick={() => (ui.side = ui.side === "colors" ? null : "colors")}
-  >
-    COLORS
-  </button>
-  <button
-    class="toggle"
-    class:active={ui.side === "backup"}
-    aria-pressed={ui.side === "backup"}
-    title="Save and restore all your settings"
-    onclick={() => (ui.side = ui.side === "backup" ? null : "backup")}
-  >
-    BACKUP
-  </button>
+  <Popover label="SETTINGS" title="Size, touch layout, colors, backups and autostart" align="right">
+    {#snippet children(close)}
+      <div class="row" title="UI scale (Ctrl + scroll, Ctrl +/−, Ctrl 0 resets)">
+        <span>Size</span>
+        <button class="mbtn" title="Smaller" aria-label="Smaller" onclick={() => zoom.step(-1)}>−</button>
+        <button class="mbtn wide" title="Reset to 100%" onclick={() => zoom.set(1)}>{Math.round(zoom.level * 100)}%</button>
+        <button class="mbtn" title="Larger" aria-label="Larger" onclick={() => zoom.step(1)}>+</button>
+      </div>
+      {@render check("Fit to window", zoom.fit, () => zoom.toggleFit(), "Scale the whole mixer to fit the window")}
+      {@render check("Touch layout", touch.on, () => touch.toggle(), "Finger-sized layout for touchscreens")}
+      {@render check("Start at login", autostart, toggleAutostart, "Start linuxmeeter (minimized to tray) at login so virtual devices always exist")}
+      <hr />
+      <button class="mitem" onclick={() => { ui.side = "colors"; close(); }}>Colors…</button>
+      <button class="mitem" onclick={() => { ui.side = "backup"; close(); }}>Backup and restore…</button>
+    {/snippet}
+  </Popover>
   <WindowControls />
 </header>
+
+{#snippet check(label: string, on: boolean, toggle: () => void, title: string)}
+  <button class="mitem" role="menuitemcheckbox" aria-checked={on} {title} onclick={toggle}>
+    <span>{label}</span>
+    <i class:on></i>
+  </button>
+{/snippet}
 
 <style>
   .topbar {
@@ -150,22 +123,6 @@
     align-items: center;
     gap: 6px;
   }
-  .chip {
-    height: 24px;
-    padding: 0 8px;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    background: var(--bg-3);
-    border: 1px solid var(--border-0);
-    border-radius: 2px;
-    box-shadow: inset 0 1px 0 var(--hl-top);
-    font-size: 12px;
-    color: var(--text-1);
-  }
-  .chip:hover {
-    background: var(--bg-4);
-  }
   .toggle {
     height: 24px;
     padding: 0 8px;
@@ -186,53 +143,75 @@
     color: var(--accent);
     border-color: var(--accent);
   }
-  .toggle.repair {
+  .toggle.attention {
     color: var(--accent);
+    border-color: var(--accent);
   }
-  .zoom {
+  .row {
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: 3px;
+    padding: 4px 8px;
   }
-  .zoom .toggle {
-    margin-left: 4px;
+  .row span {
+    flex: 1;
   }
-  .zbtn,
-  .zval {
+  .mbtn {
+    width: 24px;
     height: 24px;
-    background: var(--bg-3);
-    border: 1px solid var(--border-0);
+    font: 500 12px var(--mono);
+    background: var(--bg-2);
+    border: 1px solid var(--border-1);
     border-radius: 2px;
-    box-shadow: inset 0 1px 0 var(--hl-top);
-    color: var(--text-2);
   }
-  .zbtn {
-    width: 22px;
-    font: 500 13px var(--mono);
+  .mbtn.wide {
+    width: 48px;
+    font-size: 11px;
   }
-  .zval {
-    width: 46px;
-    font: 500 10px var(--mono);
-  }
-  .zbtn:hover,
-  .zval:hover {
+  .mbtn:hover {
     background: var(--bg-4);
-    color: var(--text-1);
   }
-  .chip svg {
-    color: var(--text-3);
+  i {
+    flex: none;
+    width: 26px;
+    height: 14px;
+    border-radius: 7px;
+    background: var(--border-1);
+    position: relative;
   }
-  :global([data-touch]) .chip,
-  :global([data-touch]) .toggle,
-  :global([data-touch]) .zbtn,
-  :global([data-touch]) .zval {
-    height: 36px;
+  i::after {
+    content: "";
+    position: absolute;
+    left: 2px;
+    top: 2px;
+    width: 10px;
+    height: 10px;
+    border-radius: 5px;
+    background: var(--text-1);
+  }
+  i.on {
+    background: var(--accent);
+  }
+  i.on::after {
+    left: 14px;
+    background: var(--on-accent);
+  }
+  hr {
+    border: none;
+    height: 1px;
+    margin: 4px 0;
+    background: var(--border-1);
   }
   :global([data-touch]) .toggle {
+    height: 36px;
     padding: 0 12px;
     font-size: 11px;
   }
-  :global([data-touch]) .zbtn {
-    width: 40px;
+  :global([data-touch]) .mbtn {
+    width: 44px;
+    height: 40px;
+  }
+  :global([data-touch]) .mbtn.wide {
+    width: 56px;
   }
 </style>
