@@ -178,6 +178,27 @@ impl Default for EqParams {
     }
 }
 
+/// Deep-bass boost: a narrow bell well below 80 Hz, after the EQ. Plain
+/// linear filtering, so it adds no distortion and ducks nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct BassParams {
+    pub enabled: bool,
+    /// Center of the boost, 25..=55 Hz.
+    pub freq_hz: f32,
+    /// 0..=12 dB.
+    pub gain_db: f32,
+    /// Turn the whole signal down by the boost, so the boosted lows peak no
+    /// higher than before and never push a limiter into ducking the mix.
+    pub headroom: bool,
+}
+
+impl Default for BassParams {
+    fn default() -> Self {
+        Self { enabled: false, freq_hz: 36.0, gain_db: 6.0, headroom: true }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LimiterParams {
@@ -214,6 +235,8 @@ pub struct StripState {
     /// `default` so profiles written before the EQ existed still load.
     #[serde(default)]
     pub eq: EqParams,
+    #[serde(default)]
+    pub bass: BassParams,
     /// `default` so profiles written before it existed still load.
     #[serde(default)]
     pub denoise: DenoiseParams,
@@ -265,6 +288,8 @@ pub struct BusState {
     /// `default` so profiles written before it existed still load.
     #[serde(default)]
     pub eq: EqParams,
+    #[serde(default)]
+    pub bass: BassParams,
     /// Plugin rack inserted on the bus input, before its EQ and limiter.
     #[serde(default)]
     pub fx: bool,
@@ -369,6 +394,7 @@ pub enum EngineCommand {
     SetDenoiseParams { strip: StripId, params: DenoiseParams },
     SetDeessParams { strip: StripId, params: DeessParams },
     SetEqParams { target: Target, params: EqParams },
+    SetBassParams { target: Target, params: BassParams },
     SetLimiterParams { bus: BusId, params: LimiterParams },
     /// Point a hardware strip at a different capture device (module reload).
     SetStripDevice { strip: StripId, hw_key: String },
@@ -424,6 +450,7 @@ mod tests {
             gate: GateParams::default(),
             comp: CompParams::default(),
             eq: EqParams::default(),
+            bass: Default::default(),
             denoise: Default::default(),
             deess: Default::default(),
             fx: false,
@@ -440,6 +467,7 @@ mod tests {
             mute: false,
             limiter: LimiterParams::default(),
             eq: EqParams::default(),
+            bass: Default::default(),
             fx: false,
         }
     }
@@ -552,11 +580,12 @@ mod tests {
         assert_eq!(json["fxStatus"]["lm.fx.s1"], "running");
 
         let s = &json["strips"][0];
-        for key in ["hwKey", "gainDb", "kind", "mono", "routes", "gate", "comp", "eq", "denoise", "deess", "fx"] {
+        for key in ["hwKey", "gainDb", "kind", "mono", "routes", "gate", "comp", "eq", "bass", "denoise", "deess", "fx"] {
             assert!(s.get(key).is_some(), "strip is missing {key}");
         }
         assert!(json["buses"][0].get("targetHwKey").is_some());
         assert!(json["buses"][0].get("eq").is_some());
+        assert!(json["buses"][0].get("bass").is_some());
         assert!(json["devices"][0].get("nodeName").is_some());
         assert!(json["devices"][0].get("mediaClass").is_some());
     }
@@ -584,6 +613,25 @@ mod tests {
         let de = serde_json::to_value(DeessParams::default()).unwrap();
         for key in ["enabled", "thresholdDb", "freqHz", "ratio"] {
             assert!(de.get(key).is_some(), "deess is missing {key}");
+        }
+    }
+
+    /// Profiles and backups from before DEEP BASS load with it off.
+    #[test]
+    fn bass_defaults_off_in_old_profiles() {
+        for mut v in [
+            serde_json::to_value(strip(1, StripKind::Virtual)).unwrap(),
+            serde_json::to_value(bus(BusId::A1, None)).unwrap(),
+        ] {
+            let b = v.as_object_mut().unwrap().remove("bass").expect("bass is serialized");
+            for key in ["enabled", "freqHz", "gainDb", "headroom"] {
+                assert!(b.get(key).is_some(), "bass is missing {key}");
+            }
+            if v.get("targetHwKey").is_some() {
+                assert!(!serde_json::from_value::<BusState>(v).unwrap().bass.enabled);
+            } else {
+                assert!(!serde_json::from_value::<StripState>(v).unwrap().bass.enabled);
+            }
         }
     }
 

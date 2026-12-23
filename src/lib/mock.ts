@@ -52,6 +52,7 @@ const defaultEq = () => ({
     { kind: "high_shelf" as const, freqHz: 3500, gainDb: 0, q: 0.7 },
   ],
 });
+const defaultBass = () => ({ enabled: false, freqHz: 36, gainDb: 6, headroom: true });
 const defaultGate = () => ({ enabled: false, thresholdDb: -40, attackMs: 20, releaseMs: 100, holdMs: 50 });
 const defaultComp = () => ({ enabled: false, thresholdDb: -18, ratio: 4, attackMs: 20, releaseMs: 100, makeupDb: 0 });
 const defaultDenoise = () => ({ enabled: false, amount: 100, voiceGate: 0, graceMs: 200 });
@@ -68,24 +69,24 @@ const state: AppState = {
   fxAvailable: true,
   fxStatus: {},
   strips: [
-    { id: 1, kind: "hardware", label: "Mic", hwKey: "alsa_input.usb-ZOOM_Corporation_UAC-2", online: true, gainDb: -4, mute: false, solo: false, mono: false, routes: routes(["A2", "B1"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq(), denoise: defaultDenoise(), deess: defaultDeess(), fx: false },
-    { id: 2, kind: "hardware", label: "Line In", hwKey: "alsa_input.pci-0000_31_00.4.analog-stereo", online: true, gainDb: -12, mute: false, solo: false, mono: false, routes: routes(["A1"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq(), denoise: defaultDenoise(), deess: defaultDeess(), fx: false },
-    { id: 3, kind: "hardware", label: "Webcam", hwKey: "alsa_input.usb-046d_HD_Pro_Webcam_C920", online: true, gainDb: -8, mute: true, solo: false, mono: false, routes: routes(["B2"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq(), denoise: defaultDenoise(), deess: defaultDeess(), fx: false },
-    { id: 4, kind: "hardware", label: "Input 4", hwKey: null, online: false, gainDb: 0, mute: false, solo: false, mono: false, routes: routes([]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq(), denoise: defaultDenoise(), deess: defaultDeess(), fx: false },
-    { id: 5, kind: "hardware", label: "Input 5", hwKey: null, online: false, gainDb: 0, mute: false, solo: false, mono: false, routes: routes([]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq(), denoise: defaultDenoise(), deess: defaultDeess(), fx: false },
-    { id: 6, kind: "virtual", label: "System", hwKey: null, online: true, gainDb: 0, mute: false, solo: false, mono: false, routes: routes(["A1", "A2"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq(), denoise: defaultDenoise(), deess: defaultDeess(), fx: false },
-    { id: 7, kind: "virtual", label: "Music", hwKey: null, online: true, gainDb: -3.2, mute: false, solo: false, mono: false, routes: routes(["A1", "A2", "B1"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq(), denoise: defaultDenoise(), deess: defaultDeess(), fx: false },
-    { id: 8, kind: "virtual", label: "Chat", hwKey: null, online: true, gainDb: -6, mute: false, solo: false, mono: false, routes: routes(["A2", "B1"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq(), denoise: defaultDenoise(), deess: defaultDeess(), fx: false },
+    { id: 1, kind: "hardware", label: "Mic", hwKey: "alsa_input.usb-ZOOM_Corporation_UAC-2", online: true, gainDb: -4, mute: false, solo: false, mono: false, routes: routes(["A2", "B1"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq(), bass: defaultBass(), denoise: defaultDenoise(), deess: defaultDeess(), fx: false },
+    { id: 2, kind: "hardware", label: "Line In", hwKey: "alsa_input.pci-0000_31_00.4.analog-stereo", online: true, gainDb: -12, mute: false, solo: false, mono: false, routes: routes(["A1"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq(), bass: defaultBass(), denoise: defaultDenoise(), deess: defaultDeess(), fx: false },
+    { id: 3, kind: "hardware", label: "Webcam", hwKey: "alsa_input.usb-046d_HD_Pro_Webcam_C920", online: true, gainDb: -8, mute: true, solo: false, mono: false, routes: routes(["B2"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq(), bass: defaultBass(), denoise: defaultDenoise(), deess: defaultDeess(), fx: false },
+    { id: 4, kind: "hardware", label: "Input 4", hwKey: null, online: false, gainDb: 0, mute: false, solo: false, mono: false, routes: routes([]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq(), bass: defaultBass(), denoise: defaultDenoise(), deess: defaultDeess(), fx: false },
+    { id: 5, kind: "hardware", label: "Input 5", hwKey: null, online: false, gainDb: 0, mute: false, solo: false, mono: false, routes: routes([]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq(), bass: defaultBass(), denoise: defaultDenoise(), deess: defaultDeess(), fx: false },
+    { id: 6, kind: "virtual", label: "System", hwKey: null, online: true, gainDb: 0, mute: false, solo: false, mono: false, routes: routes(["A1", "A2"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq(), bass: defaultBass(), denoise: defaultDenoise(), deess: defaultDeess(), fx: false },
+    { id: 7, kind: "virtual", label: "Music", hwKey: null, online: true, gainDb: -3.2, mute: false, solo: false, mono: false, routes: routes(["A1", "A2", "B1"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq(), bass: defaultBass(), denoise: defaultDenoise(), deess: defaultDeess(), fx: false },
+    { id: 8, kind: "virtual", label: "Chat", hwKey: null, online: true, gainDb: -6, mute: false, solo: false, mono: false, routes: routes(["A2", "B1"]), gate: defaultGate(), comp: defaultComp(), eq: defaultEq(), bass: defaultBass(), denoise: defaultDenoise(), deess: defaultDeess(), fx: false },
   ],
   buses: [
-    { id: "A1", label: "Speakers", targetHwKey: "alsa_output.pci-0000_2f_00.1.hdmi-stereo", online: true, gainDb: 0, mute: false, limiter: defaultLimiter(), eq: defaultEq(), fx: false },
-    { id: "A2", label: "Headphones", targetHwKey: "alsa_output.usb-ZOOM_Corporation_UAC-2", online: true, gainDb: -2.5, mute: false, limiter: defaultLimiter(), eq: defaultEq(), fx: false },
-    { id: "A3", label: "A3", targetHwKey: null, online: false, gainDb: 0, mute: false, limiter: defaultLimiter(), eq: defaultEq(), fx: false },
-    { id: "A4", label: "A4", targetHwKey: null, online: false, gainDb: 0, mute: false, limiter: defaultLimiter(), eq: defaultEq(), fx: false },
-    { id: "A5", label: "A5", targetHwKey: null, online: false, gainDb: 0, mute: false, limiter: defaultLimiter(), eq: defaultEq(), fx: false },
-    { id: "B1", label: "Stream Mic", targetHwKey: null, online: true, gainDb: 0, mute: false, limiter: defaultLimiter(), eq: defaultEq(), fx: false },
-    { id: "B2", label: "Aux", targetHwKey: null, online: true, gainDb: -6, mute: false, limiter: defaultLimiter(), eq: defaultEq(), fx: false },
-    { id: "B3", label: "VAIO 3", targetHwKey: null, online: true, gainDb: 0, mute: false, limiter: defaultLimiter(), eq: defaultEq(), fx: false },
+    { id: "A1", label: "Speakers", targetHwKey: "alsa_output.pci-0000_2f_00.1.hdmi-stereo", online: true, gainDb: 0, mute: false, limiter: defaultLimiter(), eq: defaultEq(), bass: defaultBass(), fx: false },
+    { id: "A2", label: "Headphones", targetHwKey: "alsa_output.usb-ZOOM_Corporation_UAC-2", online: true, gainDb: -2.5, mute: false, limiter: defaultLimiter(), eq: defaultEq(), bass: defaultBass(), fx: false },
+    { id: "A3", label: "A3", targetHwKey: null, online: false, gainDb: 0, mute: false, limiter: defaultLimiter(), eq: defaultEq(), bass: defaultBass(), fx: false },
+    { id: "A4", label: "A4", targetHwKey: null, online: false, gainDb: 0, mute: false, limiter: defaultLimiter(), eq: defaultEq(), bass: defaultBass(), fx: false },
+    { id: "A5", label: "A5", targetHwKey: null, online: false, gainDb: 0, mute: false, limiter: defaultLimiter(), eq: defaultEq(), bass: defaultBass(), fx: false },
+    { id: "B1", label: "Stream Mic", targetHwKey: null, online: true, gainDb: 0, mute: false, limiter: defaultLimiter(), eq: defaultEq(), bass: defaultBass(), fx: false },
+    { id: "B2", label: "Aux", targetHwKey: null, online: true, gainDb: -6, mute: false, limiter: defaultLimiter(), eq: defaultEq(), bass: defaultBass(), fx: false },
+    { id: "B3", label: "VAIO 3", targetHwKey: null, online: true, gainDb: 0, mute: false, limiter: defaultLimiter(), eq: defaultEq(), bass: defaultBass(), fx: false },
   ],
   devices: [
     { nodeName: "alsa_input.usb-ZOOM_Corporation_UAC-2", description: "ZOOM UAC-2", mediaClass: "Audio/Source", serial: 67, channels: 2 },
@@ -229,6 +230,11 @@ export const mockIpc: Ipc = {
     const o = target(t);
     // Not structuredClone: it throws on Svelte state proxies.
     if (o) o.eq = JSON.parse(JSON.stringify(params));
+    return Promise.resolve();
+  },
+  setBassParams: (t, params) => {
+    const o = target(t);
+    if (o) o.bass = { ...params };
     return Promise.resolve();
   },
   setLimiterParams: (bus, params) => {

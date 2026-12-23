@@ -2,6 +2,7 @@
   import { isHardwareBus, type BusState } from "../lib/types";
   import { mixer } from "../lib/state/mixer.svelte";
   import { collapsedBuses } from "../lib/state/stripview.svelte";
+  import { look } from "../lib/state/look.svelte";
   import { ui } from "../lib/state/ui.svelte";
   import StripHeader from "./StripHeader.svelte";
   import Meter from "./Meter.svelte";
@@ -33,8 +34,9 @@
   );
 </script>
 
-<div class="strip" class:offline={!bus.online && !missing} class:missing>
+<div style:--strip={look.color(`b:${bus.id}`)} class="strip" class:offline={!bus.online && !missing} class:missing>
   <StripHeader
+    stripKey={`b:${bus.id}`}
     label={bus.label}
     busBadge={bus.id}
     deviceValue={bus.targetHwKey}
@@ -74,7 +76,7 @@
       <PanelButton
         label="EQ"
         title="Open equalizer"
-        active={bus.eq.enabled}
+        active={bus.eq.enabled || bus.bass.enabled}
         onclick={() => (ui.eqTarget = { bus: bus.id })}
       />
       <PanelButton

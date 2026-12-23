@@ -66,6 +66,7 @@
   }}
 >
   <div class="track"></div>
+  <div class="lit" style:top="{handleTop}px"></div>
   <div class="handle" style:top="{handleTop}px"></div>
 </div>
 
@@ -88,6 +89,9 @@
     background: var(--bg-0);
     border-radius: 2px;
     box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.6);
+  }
+  .lit {
+    display: none;
   }
   .handle {
     position: absolute;
@@ -117,11 +121,48 @@
   .fader:global(.dragging) .handle {
     border-color: var(--accent);
   }
+  /* Shaded look: the track lights up to the setting, the cap has depth. */
+  :global([data-shaded]) .lit {
+    display: block;
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: 0;
+    width: 4px;
+    border-radius: 2px;
+    background: var(--strip, var(--accent));
+    opacity: 0.75;
+  }
+  :global([data-shaded]) .handle {
+    height: 22px;
+    margin-top: -11px;
+    border-radius: 3px;
+    border-color: rgba(0, 0, 0, 0.55);
+    /* Raised edges and a dished middle, lit from above. */
+    background:
+      linear-gradient(
+        rgba(255, 255, 255, 0.3),
+        rgba(255, 255, 255, 0.1) 22%,
+        rgba(0, 0, 0, 0.26) 46%,
+        rgba(255, 255, 255, 0.02) 54%,
+        rgba(255, 255, 255, 0.16) 80%,
+        rgba(0, 0, 0, 0.22)
+      ),
+      var(--bg-4);
+    box-shadow: 0 3px 5px rgba(0, 0, 0, 0.5);
+  }
+  :global([data-shaded]) .handle::after {
+    left: 0;
+    right: 0;
+    background: var(--strip, var(--text-1));
+    border-radius: 0;
+    box-shadow: 0 1px 0 rgba(0, 0, 0, 0.45);
+  }
   :global([data-touch]) .fader,
   :global([data-touch]) .handle {
     width: 44px;
   }
-  :global([data-touch]) .handle {
+  :global(:root[data-touch]) .handle {
     height: 32px;
     margin-top: -16px;
     border-radius: 4px;

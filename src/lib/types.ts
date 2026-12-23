@@ -65,6 +65,15 @@ export interface EqParams {
   bands: EqBand[];
 }
 
+/** Deep-bass boost after the EQ, independent of its on/off. */
+export interface BassParams {
+  enabled: boolean;
+  freqHz: number;
+  gainDb: number;
+  /** Turn the whole signal down by the boost, so no limiter has to. */
+  headroom: boolean;
+}
+
 export interface StripState {
   id: number;
   kind: StripKind;
@@ -81,6 +90,7 @@ export interface StripState {
   gate: GateParams;
   comp: CompParams;
   eq: EqParams;
+  bass: BassParams;
   denoise: DenoiseParams;
   deess: DeessParams;
   /** Plugin rack (Carla) after the strip's DSP, before the routing matrix. */
@@ -96,6 +106,7 @@ export interface BusState {
   mute: boolean;
   limiter: LimiterParams;
   eq: EqParams;
+  bass: BassParams;
   /** Plugin rack (Carla) on the bus input, before its EQ and limiter. */
   fx: boolean;
 }

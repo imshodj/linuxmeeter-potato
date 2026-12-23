@@ -23,7 +23,7 @@ use pipewire::node::Node;
 use pipewire::proxy::Listener as ProxyListener;
 use pipewire::types::ObjectType;
 
-use crate::filterchain::{bus_args, hardware_strip_args, virtual_strip_args, LoadedModule};
+use crate::filterchain::{bass_pairs, bus_args, hardware_strip_args, virtual_strip_args, LoadedModule};
 use crate::fx::FxHost;
 use crate::links::LinkManager;
 use crate::meter::MeterTap;
@@ -186,6 +186,7 @@ impl Engine {
                 gate: GateParams::default(),
                 comp: CompParams::default(),
                 eq: EqParams::default(),
+                bass: Default::default(),
                 denoise: Default::default(),
                 deess: Default::default(),
                 fx: false,
@@ -207,6 +208,7 @@ impl Engine {
                 gate: GateParams::default(),
                 comp: CompParams::default(),
                 eq: EqParams::default(),
+                bass: Default::default(),
                 denoise: Default::default(),
                 deess: Default::default(),
                 fx: false,
@@ -602,6 +604,20 @@ impl Engine {
         }
     }
 
+    fn apply_bass(&self, target: Target) {
+        let (node, bass) = match target {
+            Target::Strip { strip } => match self.app.strips.iter().find(|s| s.id == strip) {
+                Some(s) => (s.control_node(), &s.bass),
+                None => return,
+            },
+            Target::Bus { bus } => match self.app.buses.iter().find(|b| b.id == bus) {
+                Some(b) => (b.in_node(), &b.bass),
+                None => return,
+            },
+        };
+        self.set_props(&node, &params::filter_params(&bass_pairs(bass)));
+    }
+
     /// Push the full parameter set for whichever strip/bus owns `node_name`.
     fn apply_all_for(&self, node_name: &str) {
         if let Some(s) = self.app.strips.iter().find(|s| s.control_node() == node_name) {
@@ -612,11 +628,13 @@ impl Engine {
             self.apply_deess(s);
             self.apply_denoise(s);
             self.apply_eq(Target::Strip { strip: s.id });
+            self.apply_bass(Target::Strip { strip: s.id });
             self.apply_strip_mutes();
         }
         if let Some(b) = self.app.buses.iter().find(|b| b.in_node() == node_name) {
             self.apply_gain(Target::Bus { bus: b.id });
             self.apply_eq(Target::Bus { bus: b.id });
+            self.apply_bass(Target::Bus { bus: b.id });
             self.apply_limiter(b);
             self.apply_bus_mute(b.id);
         }
@@ -745,6 +763,22 @@ impl Engine {
                     }
                 }
                 self.apply_eq(target);
+                self.dirty = true;
+            }
+            EngineCommand::SetBassParams { target, params } => {
+                match target {
+                    Target::Strip { strip } => {
+                        if let Some(s) = self.app.strips.iter_mut().find(|s| s.id == strip) {
+                            s.bass = params;
+                        }
+                    }
+                    Target::Bus { bus } => {
+                        if let Some(b) = self.app.buses.iter_mut().find(|b| b.id == bus) {
+                            b.bass = params;
+                        }
+                    }
+                }
+                self.apply_bass(target);
                 self.dirty = true;
             }
             EngineCommand::SetLimiterParams { bus, params } => {
@@ -998,6 +1032,7 @@ fn bus(id: BusId, label: &str, target: Option<String>) -> BusState {
         mute: false,
         limiter: LimiterParams::default(),
         eq: EqParams::default(),
+        bass: Default::default(),
         fx: false,
     }
 }

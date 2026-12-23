@@ -27,6 +27,11 @@ OBS, or any recorder can use.
 - A MONO button on every input that mixes left and right together, saved with
   the rest of your settings
 - EQ on every output (A1–A5, B1–B3), ahead of its limiter
+- DEEP BASS in every EQ window: boosts about 25–55 Hz and leaves 80 Hz and up
+  nearly alone. KEEP CLEAN makes room for the boost, so it never pushes the
+  limiter into ducking the rest
+- Smooth or LED meters, shaded faders and knobs, and a color per strip (click a
+  strip's name), each switchable in SETTINGS back to the plain flat look
 - Input enhancements in the DYN panel: **AI DENOISE** (RNNoise neural noise
   removal on hardware inputs, with AMOUNT, an optional VOICE GATE and GRACE),
   a **DE-ESSER** for harsh "s" sounds, and one-click **PRESETS** (Clean Voice,

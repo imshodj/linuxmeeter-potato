@@ -89,8 +89,48 @@ pub fn find_rnnoise() -> Option<std::path::PathBuf> {
     dirs.into_iter().map(|d| d.join(RNNOISE_LIB)).find(|p| p.is_file())
 }
 
+/// Width of the deep-bass bell: at +9 dB around 36 Hz it leaves 80 Hz within
+/// about 1 dB, so it lifts the lows without the boom.
+pub const BASS_Q: f32 = 1.4;
+
+/// The deep-bass stage, per channel: a trim (`btl`/`btr`) into a peaking
+/// biquad (`bassl`/`bassr`). Builtin filters, so it needs no plugin. Fed by
+/// `eq`; starts flat and is driven by [`bass_pairs`].
+fn bass_nodes() -> [serde_json::Value; 4] {
+    let trim = |name: &str| json!({ "type": "builtin", "name": name, "label": "mixer", "control": { "Gain 1": 1.0 } });
+    let bell = |name: &str| {
+        json!({ "type": "builtin", "name": name, "label": "bq_peaking",
+                "control": { "Freq": 36.0, "Q": BASS_Q, "Gain": 0.0 } })
+    };
+    [trim("btl"), trim("btr"), bell("bassl"), bell("bassr")]
+}
+
+fn bass_links() -> [serde_json::Value; 4] {
+    [
+        json!({ "output": "eq:out_l", "input": "btl:In 1" }),
+        json!({ "output": "eq:out_r", "input": "btr:In 1" }),
+        json!({ "output": "btl:Out", "input": "bassl:In" }),
+        json!({ "output": "btr:Out", "input": "bassr:In" }),
+    ]
+}
+
+/// Props pairs for the deep-bass stage. Off is exactly flat.
+pub fn bass_pairs(b: &lm_protocol::BassParams) -> [(&'static str, f32); 6] {
+    let gain = if b.enabled { b.gain_db.clamp(0.0, 12.0) } else { 0.0 };
+    let freq = b.freq_hz.clamp(25.0, 55.0);
+    let trim = crate::params::db_to_linear(if b.headroom { -gain } else { 0.0 });
+    [
+        ("btl:Gain 1", trim),
+        ("btr:Gain 1", trim),
+        ("bassl:Freq", freq),
+        ("bassr:Freq", freq),
+        ("bassl:Gain", gain),
+        ("bassr:Gain", gain),
+    ]
+}
+
 /// The input-strip DSP graph:
-/// mono switch → [denoise] → gate → comp → de-esser → EQ.
+/// mono switch → [denoise] → gate → comp → de-esser → EQ → deep bass.
 ///
 /// The mono switch is two builtin mixers fed by both channels. A graph input
 /// maps to exactly one port, so each channel enters through a `copy` node
@@ -135,6 +175,8 @@ fn strip_graph(denoise: Option<&str>) -> serde_json::Value {
         json!({ "type": "lv2", "name": "deess", "plugin": LV2_COMP }),
         json!({ "type": "lv2", "name": "eq",    "plugin": LV2_EQ }),
     ]);
+    nodes.extend(bass_nodes());
+    links.extend(bass_links());
     links.extend([
         json!({ "output": "gate:out_l",  "input": "comp:in_l" }),
         json!({ "output": "gate:out_r",  "input": "comp:in_r" }),
@@ -147,7 +189,7 @@ fn strip_graph(denoise: Option<&str>) -> serde_json::Value {
         "nodes": nodes,
         "links": links,
         "inputs":  [ "inl:In", "inr:In" ],
-        "outputs": [ "eq:out_l", "eq:out_r" ],
+        "outputs": [ "bassl:Out", "bassr:Out" ],
     })
 }
 
@@ -256,7 +298,7 @@ pub fn hardware_strip_args(strip_name: &str, label: &str, hw_target: &str, denoi
 /// `hw_target` = Some(node.name of a hardware sink) makes an A-bus whose
 /// output plays to that device; None makes a B-bus that appears as a
 /// microphone (`media.class = Audio/Source`) for Discord/OBS/etc. Both
-/// run EQ → limiter, in that order so a boost cannot clip the output.
+/// run EQ → deep bass → limiter, in that order so a boost cannot clip the output.
 pub fn bus_args(bus_name: &str, label: &str, hw_target: Option<&str>) -> String {
     let playback_props = match hw_target {
         Some(target) => json!({
@@ -276,18 +318,22 @@ pub fn bus_args(bus_name: &str, label: &str, hw_target: Option<&str>) -> String 
             "state.restore-props": false,
         }),
     };
+    let mut nodes = vec![
+        json!({ "type": "lv2", "name": "eq",  "plugin": LV2_EQ }),
+        json!({ "type": "lv2", "name": "lim", "plugin": LV2_LIMITER }),
+    ];
+    nodes.extend(bass_nodes());
+    let mut links = vec![
+        json!({ "output": "bassl:Out", "input": "lim:in_l" }),
+        json!({ "output": "bassr:Out", "input": "lim:in_r" }),
+    ];
+    links.extend(bass_links());
     json!({
         "node.description": label,
         "media.name": label,
         "filter.graph": {
-            "nodes": [
-                { "type": "lv2", "name": "eq",  "plugin": LV2_EQ },
-                { "type": "lv2", "name": "lim", "plugin": LV2_LIMITER },
-            ],
-            "links": [
-                { "output": "eq:out_l", "input": "lim:in_l" },
-                { "output": "eq:out_r", "input": "lim:in_r" },
-            ],
+            "nodes": nodes,
+            "links": links,
             "inputs":  [ "eq:in_l", "eq:in_r" ],
             "outputs": [ "lim:out_l", "lim:out_r" ],
         },
@@ -425,15 +471,15 @@ mod tests {
             .iter()
             .map(|n| n["name"].as_str().expect("node name"))
             .collect();
-        assert_eq!(names, ["inl", "inr", "monol", "monor", "gate", "comp", "deess", "eq"]);
+        assert_eq!(names, ["inl", "inr", "monol", "monor", "gate", "comp", "deess", "eq", "btl", "btr", "bassl", "bassr"]);
         // The Props keys the engine writes are "<node>:<port>"; these prefixes
         // are the contract between filterchain.rs and engine.rs.
         assert_eq!(v["filter.graph"]["inputs"][0], "inl:In");
-        assert_eq!(v["filter.graph"]["outputs"][0], "eq:out_l");
+        assert_eq!(v["filter.graph"]["outputs"][0], "bassl:Out");
     }
 
     #[test]
-    fn bus_dsp_is_eq_then_limiter() {
+    fn bus_dsp_starts_at_eq_and_ends_at_limiter() {
         for target in [Some("alsa_output.hdmi"), None] {
             let v = parse(&bus_args("lm.bus.x", "Bus", target));
             let g = &v["filter.graph"];
@@ -441,6 +487,30 @@ mod tests {
             assert_eq!(g["inputs"][0], "eq:in_l");
             assert_eq!(g["outputs"][0], "lim:out_l", "the limiter must have the last word");
         }
+    }
+
+    /// Each channel goes EQ → trim → bell → limiter, never around it.
+    #[test]
+    fn bass_sits_between_eq_and_limiter() {
+        let v = parse(&bus_args("lm.bus.b1", "Bus", None));
+        let links = links_of(&v);
+        for (o, i) in [("eq:out_l", "btl:In 1"), ("btl:Out", "bassl:In"), ("bassl:Out", "lim:in_l"),
+                       ("eq:out_r", "btr:In 1"), ("btr:Out", "bassr:In"), ("bassr:Out", "lim:in_r")] {
+            assert!(links.iter().any(|(a, b)| a == o && b == i), "{o} -> {i}");
+        }
+        assert!(!links.iter().any(|(a, b)| a.starts_with("eq:") && b.starts_with("lim:")));
+    }
+
+    #[test]
+    fn bass_headroom_trims_by_exactly_the_boost() {
+        let get = |b| bass_pairs(&b).into_iter().collect::<std::collections::HashMap<_, _>>();
+        let on = lm_protocol::BassParams { enabled: true, freq_hz: 36.0, gain_db: 6.0, headroom: true };
+        let p = get(on);
+        assert_eq!((p["bassl:Gain"], p["bassr:Gain"]), (6.0, 6.0), "biquad gain is in dB");
+        assert!((p["btl:Gain 1"] - 0.501).abs() < 1e-3);
+        assert_eq!(get(lm_protocol::BassParams { headroom: false, ..on })["btl:Gain 1"], 1.0);
+        let off = get(lm_protocol::BassParams { enabled: false, ..on });
+        assert_eq!((off["bassl:Gain"], off["btr:Gain 1"]), (0.0, 1.0), "off must be exactly flat");
     }
 
     #[test]

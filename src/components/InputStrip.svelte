@@ -2,6 +2,7 @@
   import type { StripState } from "../lib/types";
   import { mixer } from "../lib/state/mixer.svelte";
   import { collapse, colorPads } from "../lib/state/stripview.svelte";
+  import { look } from "../lib/state/look.svelte";
   import { ui } from "../lib/state/ui.svelte";
   import StripHeader from "./StripHeader.svelte";
   import Meter from "./Meter.svelte";
@@ -38,8 +39,9 @@
   );
 </script>
 
-<div class="strip" class:offline={!strip.online && !missing} class:missing>
+<div style:--strip={look.color(`s:${strip.id}`)} class="strip" class:offline={!strip.online && !missing} class:missing>
   <StripHeader
+    stripKey={`s:${strip.id}`}
     label={strip.label}
     deviceValue={strip.hwKey}
     {deviceDisplay}
@@ -88,7 +90,7 @@
       <PanelButton
         label="EQ"
         title="Open equalizer"
-        active={strip.eq.enabled}
+        active={strip.eq.enabled || strip.bass.enabled}
         onclick={() => (ui.eqTarget = { strip: strip.id })}
       />
       <PanelButton

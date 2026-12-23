@@ -10,7 +10,7 @@ use std::time::Duration;
 use lm_engine::backup::{self, BackupInfo};
 use lm_engine::persist::{same_layout, Profile};
 use lm_protocol::{
-    AppState, BusId, CompParams, DeessParams, DenoiseParams, EngineCommand, EngineEvent, EqParams, GateParams, LimiterParams,
+    AppState, BassParams, BusId, CompParams, DeessParams, DenoiseParams, EngineCommand, EngineEvent, EqParams, GateParams, LimiterParams,
     StripId, Target,
 };
 use tauri::{Emitter, Manager};
@@ -84,6 +84,11 @@ fn set_deess_params(data: tauri::State<AppData>, strip_id: StripId, params: Dees
 #[tauri::command]
 fn set_eq_params(data: tauri::State<AppData>, target: Target, params: EqParams) -> Result<(), String> {
     send(&data, EngineCommand::SetEqParams { target, params })
+}
+
+#[tauri::command]
+fn set_bass_params(data: tauri::State<AppData>, target: Target, params: BassParams) -> Result<(), String> {
+    send(&data, EngineCommand::SetBassParams { target, params })
 }
 
 #[tauri::command]
@@ -324,6 +329,7 @@ fn main() {
             set_denoise_params,
             set_deess_params,
             set_eq_params,
+            set_bass_params,
             set_limiter_params,
             set_strip_device,
             set_bus_target,

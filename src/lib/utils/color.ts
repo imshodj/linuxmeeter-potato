@@ -94,6 +94,16 @@ export function inkOn(hex: string): string {
   return contrast(hex, "#101010") >= contrast(hex, "#ffffff") ? "#101010" : "#ffffff";
 }
 
+/** `hex`, moved toward black or white just far enough to be read as text. */
+export function readableOn(hex: string, background: string): string {
+  const ink = inkOn(background);
+  for (let t = 0; t < 1; t += 0.1) {
+    const c = mix(hex, ink, t);
+    if (contrast(c, background) >= 4.5) return c;
+  }
+  return ink;
+}
+
 /** Below this the mixer, and the panel that would fix it, cannot be read. */
 export const MIN_TEXT_CONTRAST = 3;
 

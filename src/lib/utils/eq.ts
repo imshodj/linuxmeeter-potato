@@ -82,6 +82,11 @@ export function xToFreq(x: number, width: number): number {
   return EQ_FMIN * Math.pow(EQ_FMAX / EQ_FMIN, x / width);
 }
 
+/** Q of the deep-bass bell; must match filterchain::BASS_Q. */
+export const BASS_Q = 1.4;
+
+export const bassBand = (b: { freqHz: number; gainDb: number }): EqBand => ({ kind: "peak", freqHz: b.freqHz, gainDb: b.gainDb, q: BASS_Q });
+
 /** Summed response of all bands (gain 0 bands contribute ~nothing). */
 export function responseCurve(bands: EqBand[], points: number): Array<{ f: number; db: number }> {
   const cs = bands.map(coeffs);

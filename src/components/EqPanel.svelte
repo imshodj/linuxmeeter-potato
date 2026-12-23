@@ -1,10 +1,11 @@
 <script lang="ts">
   import type { Target } from "../lib/ipc";
-  import type { BusState, EqBand, StripState } from "../lib/types";
+  import type { BassParams, BusState, EqBand, StripState } from "../lib/types";
   import { mixer } from "../lib/state/mixer.svelte";
   import { ui } from "../lib/state/ui.svelte";
+  import Knob from "./Knob.svelte";
   import { grip, type Grip } from "../lib/utils/grip";
-  import { EQ_FMAX, EQ_FMIN, freqToX, responseCurve, xToFreq } from "../lib/utils/eq";
+  import { bassBand, EQ_FMAX, EQ_FMIN, freqToX, responseCurve, xToFreq } from "../lib/utils/eq";
 
   interface Props {
     target: Target;
@@ -56,6 +57,7 @@
   // ---- canvas drawing (redraws on any eq change via $effect) ----
   $effect(() => {
     const eq = owner.eq;
+    const bass = owner.bass;
     const sel = selected;
     const ctx = canvas?.getContext("2d");
     if (!ctx) return;
@@ -119,6 +121,20 @@
     ctx.closePath();
     ctx.fillStyle = eq.enabled ? col("--accent-glow") : `rgba(${col("--ink")}, 0.03)`;
     ctx.fill();
+
+    // deep bass, on its own line since it runs whether or not the EQ is on
+    if (bass.enabled) {
+      ctx.strokeStyle = col("--text-1");
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      responseCurve([bassBand(bass)], 160).forEach((p, i) => {
+        if (i === 0) ctx.moveTo(0, yForDb(p.db));
+        else if (p.f < 400) ctx.lineTo(freqToX(p.f, W), yForDb(p.db));
+      });
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
 
     // band handles
     eq.bands.slice(0, 4).forEach((b, i) => {
@@ -212,6 +228,10 @@
     setBand(hit, { q: Math.round(q * 100) / 100 });
   }
 
+  function setBass(patch: Partial<BassParams>) {
+    mixer.setBassParams(target, { ...owner.bass, ...patch });
+  }
+
   function toggleEnabled() {
     mixer.setEqParams(target, { ...owner.eq, enabled: !owner.eq.enabled });
   }
@@ -272,6 +292,58 @@
           <span class="vals">{fmtFreq(b.freqHz)}Hz {b.gainDb > 0 ? "+" : ""}{b.gainDb.toFixed(1)}dB Q{b.q.toFixed(1)}</span>
         </button>
       {/each}
+    </div>
+
+    <div class="bass">
+      <div class="basshead">
+        <button
+          class="enbtn"
+          class:active={owner.bass.enabled}
+          aria-pressed={owner.bass.enabled}
+          title="Boost the lowest bass, below 60 Hz. Works with the EQ on or off."
+          onclick={() => setBass({ enabled: !owner.bass.enabled })}
+        >
+          DEEP BASS
+        </button>
+        <button
+          class="enbtn"
+          class:active={owner.bass.enabled && owner.bass.headroom}
+          aria-pressed={owner.bass.headroom}
+          title="Makes room for the boost, so it can't distort or make the limiter push the rest of the sound down"
+          onclick={() => setBass({ headroom: !owner.bass.headroom })}
+        >
+          KEEP CLEAN
+        </button>
+      </div>
+      <Knob
+        label="AMOUNT"
+        min={0}
+        max={12}
+        value={owner.bass.gainDb}
+        defaultValue={6}
+        enabled={owner.bass.enabled}
+        fmt={(v) => `+${v.toFixed(1)} dB`}
+        onchange={(v) => setBass({ gainDb: Math.round(v * 10) / 10, enabled: true })}
+      />
+      <Knob
+        label="FREQ"
+        min={25}
+        max={55}
+        value={owner.bass.freqHz}
+        defaultValue={36}
+        enabled={owner.bass.enabled}
+        fmt={(v) => `${Math.round(v)} Hz`}
+        onchange={(v) => setBass({ freqHz: Math.round(v), enabled: true })}
+      />
+      <p>
+        {#if !owner.bass.enabled}
+          Lifts the lowest bass, under 60 Hz, and leaves 80 Hz and up nearly alone.
+        {:else if owner.bass.headroom}
+          Everything else is {owner.bass.gainDb.toFixed(1)} dB quieter to make room. Turn up your speakers to match.
+        {:else}
+          Full volume. Loud bass can reach the limiter, which ducks the rest.
+        {/if}
+      </p>
     </div>
   </div>
 </div>
@@ -383,6 +455,25 @@
     font: 500 9px var(--mono);
     color: var(--text-1);
     white-space: nowrap;
+  }
+  .bass {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border-0);
+  }
+  .basshead {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .bass p {
+    flex: 1;
+    margin: 0;
+    font-size: 11px;
+    line-height: 1.4;
+    color: var(--text-2);
   }
   :global([data-touch]) .enbtn {
     height: 36px;

@@ -1,10 +1,12 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { ipc } from "../lib/ipc";
+  import { look } from "../lib/state/look.svelte";
   import { mixer } from "../lib/state/mixer.svelte";
   import { touch } from "../lib/state/touch.svelte";
   import { ui } from "../lib/state/ui.svelte";
   import { zoom } from "../lib/state/zoom.svelte";
+  import { METER_STYLES } from "../lib/utils/look";
   import { startDragging, toggleMaximize } from "../lib/window";
   import Popover from "./Popover.svelte";
   import SetupsMenu from "./SetupsMenu.svelte";
@@ -75,6 +77,17 @@
       {@render check("Fit to window", zoom.fit, () => zoom.toggleFit(), "Scale the whole mixer to fit the window")}
       {@render check("Touch layout", touch.on, () => touch.toggle(), "Finger-sized layout for touchscreens")}
       {@render check("Start at login", autostart, toggleAutostart, "Start linuxmeeter (minimized to tray) at login so virtual devices always exist")}
+      <hr />
+      <div class="row" title="How the level meters are drawn">
+        <span>Meters</span>
+        {#each METER_STYLES as m}
+          <button class="mbtn text" class:on={look.current.meters === m} aria-pressed={look.current.meters === m} onclick={() => look.set({ meters: m })}>
+            {m === "led" ? "LED" : m === "smooth" ? "Smooth" : "Flat"}
+          </button>
+        {/each}
+      </div>
+      {@render check("Shaded faders and knobs", look.current.shaded, () => look.set({ shaded: !look.current.shaded }), "Off is the plain flat look")}
+      {@render check("Strip colors", look.current.stripColors, () => look.set({ stripColors: !look.current.stripColors }), "Give each strip its own color. Click a strip's name to change it")}
       <hr />
       <button class="mitem" onclick={() => { ui.side = "colors"; close(); }}>Colors…</button>
       <button class="mitem" onclick={() => { ui.side = "backup"; close(); }}>Backup and restore…</button>
@@ -168,7 +181,17 @@
     width: 48px;
     font-size: 11px;
   }
-  .mbtn:hover {
+  .mbtn.text {
+    width: auto;
+    padding: 0 7px;
+    font: 500 11px var(--ui);
+  }
+  .mbtn.on {
+    background: var(--accent-glow);
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+  .mbtn:hover:not(.on) {
     background: var(--bg-4);
   }
   i {
@@ -210,6 +233,9 @@
   :global([data-touch]) .mbtn {
     width: 44px;
     height: 40px;
+  }
+  :global([data-touch]) .mbtn.text {
+    width: auto;
   }
   :global([data-touch]) .mbtn.wide {
     width: 56px;

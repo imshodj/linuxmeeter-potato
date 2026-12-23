@@ -4,7 +4,7 @@
  * backend. Continuous controls (fader drags) throttle IPC to one call per
  * animation frame, with a guaranteed final send.
  */
-import type { AppState, BusId, BusState, CompParams, DeessParams, DenoiseParams, DeviceInfo, EqParams, FxStatus, GateParams, LimiterParams, StripState } from "../types";
+import type { AppState, BassParams, BusId, BusState, CompParams, DeessParams, DenoiseParams, DeviceInfo, EqParams, FxStatus, GateParams, LimiterParams, StripState } from "../types";
 import { ipc, type Target } from "../ipc";
 import { ingestFrame } from "./meters";
 
@@ -205,6 +205,12 @@ class MixerStore {
     const o = this.#find(target);
     if (o) o.eq = params;
     void ipc.setEqParams(target, params);
+  }
+
+  setBassParams(target: Target, params: BassParams): void {
+    const o = this.#find(target);
+    if (o) o.bass = params;
+    void ipc.setBassParams(target, params);
   }
 
   setLimiterParams(bus: BusId, params: LimiterParams): void {

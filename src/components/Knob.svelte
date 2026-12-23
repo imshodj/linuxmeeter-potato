@@ -93,7 +93,8 @@
     {#if valuePath}
       <path d={valuePath} stroke={bypassed ? "var(--text-3)" : "var(--accent)"} stroke-width="2" fill="none" />
     {/if}
-    <circle cx="14" cy="14" r="8.5" fill="var(--bg-3)" stroke="var(--border-0)" />
+    <circle class="cap" cx="14" cy="14" r="8.5" />
+    <circle class="shade" cx="14" cy="14" r="8.5" />
     <line x1="14" y1="11.5" x2="14" y2="7" stroke="var(--text-1)" stroke-width="2" stroke-linecap="round" transform="rotate({angle} 14 14)" />
   </svg>
   {#if onenabledchange}
@@ -123,6 +124,24 @@
     gap: 2px;
     cursor: ns-resize;
     touch-action: none;
+  }
+  .cap {
+    fill: var(--bg-3);
+    stroke: var(--border-0);
+  }
+  .shade {
+    display: none;
+  }
+  /* Shaded look: a domed cap lit from above, over its own shadow. The
+     gradient lives once in App.svelte. */
+  :global([data-shaded]) .cap {
+    fill: var(--bg-4);
+    stroke: rgba(0, 0, 0, 0.5);
+    filter: drop-shadow(0 1.5px 1.5px rgba(0, 0, 0, 0.5));
+  }
+  :global([data-shaded]) .shade {
+    display: block;
+    fill: url(#knob-shade);
   }
   .lbl {
     font-size: 10px;

@@ -1,5 +1,8 @@
 <script lang="ts">
   import type { MeterKey } from "../lib/types";
+  import { look } from "../lib/state/look.svelte";
+  import { theme } from "../lib/state/theme.svelte";
+  import { readableOn } from "../lib/utils/color";
   import Meter from "./Meter.svelte";
 
   interface Props {
@@ -16,6 +19,7 @@
     onexpand: () => void;
   }
   let { label, badge, meterKey, online, missing = false, mute, solo = false, mono = false, onexpand }: Props = $props();
+  let color = $derived(look.color(meterKey));
 </script>
 
 <div class="mini" class:offline={!online}>
@@ -30,7 +34,7 @@
       <path d="M4 2.5L6.5 5L4 7.5" stroke="currentColor" stroke-width="1.25" />
     </svg>
     {#if badge}<span class="badge">{badge}</span>{/if}
-    {#if label !== badge}<span class="name">{label}</span>{/if}
+    {#if label !== badge}<span class="name" style:color={color && readableOn(color, theme.colors.background)}>{label}</span>{/if}
   </button>
   <!-- Still live: show signal, and why it might be silent. -->
   {#if online && !missing}

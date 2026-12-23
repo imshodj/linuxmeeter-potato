@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { StripKey } from "../lib/utils/look";
+  import StripName from "./StripName.svelte";
   import DeviceSelect from "./DeviceSelect.svelte";
 
   interface Option {
@@ -7,6 +9,7 @@
   }
   interface Props {
     label: string;
+    stripKey: StripKey;
     busBadge?: string;
     deviceValue: string | null;
     deviceDisplay: string;
@@ -18,13 +21,13 @@
     /** Shows a collapse button when given. */
     oncollapse?: () => void;
   }
-  let { label, busBadge, deviceValue, deviceDisplay, deviceOptions, ondevicechange, deviceDisabled, missing, oncollapse }: Props = $props();
+  let { label, stripKey, busBadge, deviceValue, deviceDisplay, deviceOptions, ondevicechange, deviceDisabled, missing, oncollapse }: Props = $props();
 </script>
 
 <div class="head">
   <div class="nrow" class:narrow={!!busBadge}>
     {#if busBadge}<span class="busid">{busBadge}</span>{/if}
-    <div class="name" title={label}>{label}</div>
+    <StripName {label} {stripKey} />
     {#if oncollapse}
       <button class="collapse" title="Collapse {label}" aria-label="Collapse {label}" aria-expanded="true" onclick={oncollapse}>
         <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
@@ -59,14 +62,6 @@
     font: 600 10px var(--mono);
     letter-spacing: 0.08em;
     color: var(--accent);
-  }
-  .name {
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--text-1);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
   .collapse {
     flex: none;

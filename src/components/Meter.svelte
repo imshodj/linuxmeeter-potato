@@ -1,13 +1,13 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import type { MeterKey } from "../lib/types";
+  import { look } from "../lib/state/look.svelte";
   import { clearAllClips, clearClip, getMeter, markDirty, registerRenderer } from "../lib/state/meters";
 
   interface Props {
     key: MeterKey;
-    segmented?: boolean;
   }
-  let { key, segmented = false }: Props = $props();
+  let { key }: Props = $props();
 
   let canvas: HTMLCanvasElement;
 
@@ -51,10 +51,59 @@
     // Backing store follows the rendered size (height is flexible).
     // Resizing the backing store clears it, so the meter owes a repaint even
     // if its values have not moved.
+    // Smooth and LED bars are drawn once: unlit, lit, then the glow near
+    // clipping. A repaint only copies the parts it needs.
+    const bars = document.createElement("canvas");
+    const SEG = 4; // LED pitch: 3 lit, 1 gap
+    const paintBars = () => {
+      const style = look.current.meters;
+      if (style === "flat") return;
+      const H = canvas.height / dpr;
+      const top = CLIP_H + GAP;
+      bars.width = Math.ceil((8 + W) * dpr);
+      bars.height = canvas.height;
+      const b = bars.getContext("2d")!;
+      b.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const at = (db: number) => (db + 60) / 60;
+      if (style === "led") {
+        for (let y = H - SEG; y >= top; y -= SEG) {
+          b.fillStyle = zoneColor(-60 + (1 - (y + SEG - 1 - top) / (H - top)) * 60);
+          b.fillRect(0, y, 8, SEG - 1);
+        }
+      } else {
+        const g = b.createLinearGradient(0, H, 0, top);
+        g.addColorStop(0, colors.green);
+        g.addColorStop(at(-24), colors.green);
+        g.addColorStop(at(-12), colors.amber);
+        g.addColorStop(at(-3), colors.red);
+        g.addColorStop(1, colors.red);
+        b.fillStyle = g;
+        b.fillRect(0, top, 8, H - top);
+      }
+      // Dim the unlit half so the scale shows through.
+      b.globalAlpha = 0.86;
+      b.fillStyle = colors.trough;
+      b.fillRect(0, 0, 4, H);
+      // Opaque red masked by a gradient, so it fades to nothing by -24 dB.
+      b.globalAlpha = 1;
+      b.fillStyle = colors.red;
+      b.fillRect(8, 0, W, H);
+      b.globalCompositeOperation = "destination-in";
+      const fade = b.createLinearGradient(0, 0, 0, top + (24 / 60) * (H - top));
+      fade.addColorStop(0, "rgba(0,0,0,1)");
+      fade.addColorStop(1, "rgba(0,0,0,0)");
+      b.fillStyle = fade;
+      b.beginPath();
+      b.rect(8, 0, W, H);
+      b.clip();
+      b.fillRect(8, 0, W, H);
+    };
+
     const resize = () => {
       dpr = window.devicePixelRatio || 1;
       canvas.width = W * dpr;
       canvas.height = Math.max(1, Math.round(canvas.clientHeight * dpr));
+      paintBars();
       markDirty(key);
     };
     resize();
@@ -62,6 +111,7 @@
     window.addEventListener("lm-zoom", resize);
     const recolor = () => {
       readColors();
+      paintBars();
       markDirty(key);
     };
     window.addEventListener("lm-theme", recolor);
@@ -89,16 +139,25 @@
       ctx.fillStyle = `rgba(${colors.ink}, 0.06)`;
       for (const t of [-6, -18, -40]) ctx.fillRect(0, Math.round(yFor(t)), W, 1);
 
+      const style = look.current.meters;
+      const loudest = Math.max(state.peak[0]!, state.peak[1]!);
       for (let ch = 0; ch < 2; ch++) {
         const x = ch * 6;
         const rms = state.rms[ch]!;
         const peak = state.peak[ch]!;
         const hold = state.hold[ch]!;
-        if (segmented) {
-          for (let y = H - 4; y >= barTop; y -= 4) {
-            const segDb = -60 + (1 - (y + 3 - barTop) / barH) * 60;
-            ctx.fillStyle = rms >= segDb ? zoneColor(segDb) : `rgba(${colors.ink}, 0.03)`;
-            ctx.fillRect(x, y, 4, 3);
+        if (style !== "flat") {
+          let y = yFor(rms);
+          if (style === "led") y = H - Math.floor((H - y) / SEG) * SEG;
+          const cut = Math.round(y * dpr);
+          ctx.drawImage(bars, 0, 0, 4 * dpr, bars.height, x, 0, 4, H);
+          if (cut < bars.height) {
+            ctx.drawImage(bars, 4 * dpr, cut, 4 * dpr, bars.height - cut, x, cut / dpr, 4, H - cut / dpr);
+          }
+          if (peak > -60) {
+            ctx.fillStyle = zoneColor(peak);
+            const py = style === "led" ? H - Math.ceil((H - yFor(peak)) / SEG) * SEG : Math.round(yFor(peak)) - 1;
+            ctx.fillRect(x, py, 4, style === "led" ? SEG - 1 : 2);
           }
         } else {
           const zones: Array<[number, number, string]> = [
@@ -124,6 +183,13 @@
           ctx.fillStyle = colors.hold;
           ctx.fillRect(x, Math.round(yFor(hold)), 4, 1);
         }
+      }
+
+      // Soft glow across the whole meter as it nears clipping.
+      if (style !== "flat" && loudest > -6) {
+        ctx.globalAlpha = Math.min(1, (loudest + 6) / 6) * 0.5;
+        ctx.drawImage(bars, 8 * dpr, 0, W * dpr, bars.height, 0, 0, W, H);
+        ctx.globalAlpha = 1;
       }
 
       ctx.fillStyle = state.clip ? colors.clip : `rgba(${colors.ink}, 0.05)`;

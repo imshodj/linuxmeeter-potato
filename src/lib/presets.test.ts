@@ -34,6 +34,7 @@ function strip(kind: "hardware" | "virtual"): StripState {
     },
     denoise: { enabled: false, amount: 100, voiceGate: 0, graceMs: 200 },
     deess: { enabled: false, thresholdDb: -30, freqHz: 6000, ratio: 6 },
+    bass: { enabled: false, freqHz: 36, gainDb: 6, headroom: true },
   };
 }
 

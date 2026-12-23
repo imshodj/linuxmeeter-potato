@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { mixer } from "./lib/state/mixer.svelte";
   import { ui } from "./lib/state/ui.svelte";
+  import { look } from "./lib/state/look.svelte";
   import { touch } from "./lib/state/touch.svelte";
   import { collapse, collapsedBuses, colorPads } from "./lib/state/stripview.svelte";
   import { installTouchTaps } from "./lib/utils/grip";
@@ -17,6 +18,7 @@
   import ThemePanel from "./components/ThemePanel.svelte";
 
   onMount(() => {
+    look.init();
     touch.init();
     collapse.init();
     collapsedBuses.init();
@@ -31,6 +33,14 @@
   let fxOwner = $derived(ui.fxTarget !== null ? mixer.target(ui.fxTarget) : undefined);
 </script>
 
+<!-- Shared by every knob. Hidden by size: display:none would disable it. -->
+<svg width="0" height="0" style="position: absolute" aria-hidden="true">
+  <linearGradient id="knob-shade" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#fff" stop-opacity="0.3" />
+    <stop offset="0.45" stop-color="#fff" stop-opacity="0.04" />
+    <stop offset="1" stop-color="#000" stop-opacity="0.3" />
+  </linearGradient>
+</svg>
 <div class="app" style:--frame="{FRAME / zoom.level}px">
   <TopBar />
   {#if mixer.ready}

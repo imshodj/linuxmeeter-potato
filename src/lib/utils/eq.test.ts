@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EQ_FMAX, EQ_FMIN, freqToX, responseCurve, xToFreq } from "./eq";
+import { bassBand, EQ_FMAX, EQ_FMIN, freqToX, responseCurve, xToFreq } from "./eq";
 import type { EqBand } from "../types";
 
 const band = (over: Partial<EqBand> = {}): EqBand => ({
@@ -97,5 +97,14 @@ describe("EQ response curve", () => {
       const curve = responseCurve([band({ freqHz: f, gainDb: 6 })], 64);
       for (const p of curve) expect(Number.isFinite(p.db)).toBe(true);
     }
+  });
+});
+
+describe("bassBand", () => {
+  it("lifts the deep bass by the amount asked and leaves 80 Hz and up nearly alone", () => {
+    const at = (f: number) => responseCurve([bassBand({ freqHz: 36, gainDb: 9 })], 400).reduce((a, b) => (Math.abs(b.f - f) < Math.abs(a.f - f) ? b : a)).db;
+    expect(at(36)).toBeCloseTo(9, 0);
+    expect(at(80)).toBeLessThan(2);
+    expect(at(1000)).toBeLessThan(0.05);
   });
 });

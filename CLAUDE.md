@@ -210,11 +210,22 @@ Eight EQ bands per strip, split by owner: **bands 0–3** are the user-facing EQ
 3 kHz / 3.5 kHz, `EqParams::color_defaults`). The two never touch each other's indices.
 `persist::sanitize` migrates older 4-band profiles up to 8.
 
-Buses carry the same `EqParams` (EQ → limiter) with bands 4–7 left flat.
+Buses carry the same `EqParams` (EQ → deep bass → limiter) with bands 4–7 left flat.
+
+### Deep bass
+
+`BassParams` on every strip and bus, shown in the EQ panel but independent of the EQ's
+ON/OFF, its bands and the presets. Per channel, two builtin nodes after `eq`: a `mixer`
+trim (`btl`/`btr`) into a `bq_peaking` (`bassl`/`bassr`), driven by
+`filterchain::bass_pairs`. A narrow bell (`BASS_Q`, mirrored in `utils/eq.ts`), not a
+shelf, so 80 Hz stays put and nothing below ~20 Hz is raised. `Gain` is in **dB** here,
+unlike the LSP plugins. KEEP CLEAN (`headroom`) trims the whole signal by the boost so
+the bus limiter, which would duck the mix, never sees higher peaks. Being builtin, this
+stage can be measured without LSP or LV2.
 
 ### Mono switch
 
-Input strips run **mono switch → [denoise] → gate → comp → de-ess → EQ**. The switch is two builtin
+Input strips run **mono switch → [denoise] → gate → comp → de-ess → EQ → deep bass**. The switch is two builtin
 `mixer` nodes (`monol`, `monor`) fed by both channels through `copy` nodes (`inl`,
 `inr`), because a filter-chain graph input maps to exactly one port. Stereo is
 gains 1/0 and 0/1; mono is 0.5 on all four (`filterchain::mono_gains`), written as
@@ -254,6 +265,15 @@ rack, `NSM_URL`): `open` names the client and the project (`~/.config/linuxmeete
 covers crashes, keeping the zero-`lm.*` invariant. An **empty Carla rack is silent**,
 so new projects start with Carla's internal `audiogain_s` at unity.
 `cargo run -p lm-engine --example fx_probe` starts one rack headless for poking at.
+
+### Look
+
+`look.svelte.ts` (`lm.look`, logic in `utils/look.ts`): meter style (flat / smooth / LED),
+shaded controls (`:root[data-shaded]`) and strip colors (`--strip` on each strip, read by
+the fader). All off must stay the plain flat look. Smooth and LED meters draw their bars
+once into an offscreen canvas and copy slices of it per repaint; keep per-segment or
+gradient work out of the draw call. Input and output faders sit at different heights on
+purpose.
 
 ### Strip view and top bar
 
