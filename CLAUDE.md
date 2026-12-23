@@ -223,6 +223,9 @@ unlike the LSP plugins. KEEP CLEAN (`headroom`) trims the whole signal by the bo
 the bus limiter, which would duck the mix, never sees higher peaks. Being builtin, this
 stage can be measured without LSP or LV2.
 
+The LSP limiter ships with `alr` (level regulation) and `boost` on; `limiter_pairs` turns
+both off, since `alr` ducks the mix far below the threshold.
+
 ### Mono switch
 
 Input strips run **mono switch → [denoise] → gate → comp → de-ess → EQ → deep bass**. The switch is two builtin

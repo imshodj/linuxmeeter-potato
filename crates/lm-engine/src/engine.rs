@@ -23,7 +23,7 @@ use pipewire::node::Node;
 use pipewire::proxy::Listener as ProxyListener;
 use pipewire::types::ObjectType;
 
-use crate::filterchain::{bass_pairs, bus_args, hardware_strip_args, virtual_strip_args, LoadedModule};
+use crate::filterchain::{bass_pairs, bus_args, hardware_strip_args, limiter_pairs, virtual_strip_args, LoadedModule};
 use crate::fx::FxHost;
 use crate::links::LinkManager;
 use crate::meter::MeterTap;
@@ -580,13 +580,7 @@ impl Engine {
     }
 
     fn apply_limiter(&self, bus: &BusState) {
-        let l = &bus.limiter;
-        let pairs: Vec<(&str, f32)> = vec![
-            ("lim:enabled", l.enabled as u32 as f32),
-            ("lim:th", params::db_to_linear(l.threshold_db)),
-            ("lim:rt", l.release_ms),
-        ];
-        self.set_props(&bus.in_node(), &params::filter_params(&pairs));
+        self.set_props(&bus.in_node(), &params::filter_params(&limiter_pairs(&bus.limiter)));
     }
 
     fn apply_eq(&self, target: Target) {

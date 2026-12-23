@@ -93,6 +93,20 @@ pub fn find_rnnoise() -> Option<std::path::PathBuf> {
 /// about 1 dB, so it lifts the lows without the boom.
 pub const BASS_Q: f32 = 1.4;
 
+/// Props pairs for the bus limiter. Both extras below are on by default in the
+/// plugin: automatic level regulation pulls loud material down long before the
+/// threshold, ducking the whole mix, and boost adds the threshold back as
+/// gain, so the output would peak at 0 dBFS instead of at the threshold.
+pub fn limiter_pairs(l: &lm_protocol::LimiterParams) -> [(&'static str, f32); 5] {
+    [
+        ("lim:enabled", l.enabled as u32 as f32),
+        ("lim:th", crate::params::db_to_linear(l.threshold_db)),
+        ("lim:rt", l.release_ms),
+        ("lim:alr", 0.0),
+        ("lim:boost", 0.0),
+    ]
+}
+
 /// The deep-bass stage, per channel: a trim (`btl`/`btr`) into a peaking
 /// biquad (`bassl`/`bassr`). Builtin filters, so it needs no plugin. Fed by
 /// `eq`; starts flat and is driven by [`bass_pairs`].
@@ -499,6 +513,14 @@ mod tests {
             assert!(links.iter().any(|(a, b)| a == o && b == i), "{o} -> {i}");
         }
         assert!(!links.iter().any(|(a, b)| a.starts_with("eq:") && b.starts_with("lim:")));
+    }
+
+    #[test]
+    fn limiter_only_catches_peaks() {
+        let p: std::collections::HashMap<_, _> = limiter_pairs(&Default::default()).into_iter().collect();
+        assert_eq!(p["lim:alr"], 0.0, "level regulation ducks the mix");
+        assert_eq!(p["lim:boost"], 0.0, "boost moves the ceiling off the threshold");
+        assert!((p["lim:th"] - 0.891).abs() < 1e-3);
     }
 
     #[test]

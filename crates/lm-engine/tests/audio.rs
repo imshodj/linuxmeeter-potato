@@ -16,7 +16,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use lm_engine::filterchain::{bass_pairs, bus_args, virtual_strip_args, LoadedModule};
+use lm_engine::filterchain::{bass_pairs, bus_args, limiter_pairs, virtual_strip_args, LoadedModule};
 use lm_engine::links::LinkManager;
 use lm_engine::meter::{MeterAccum, MeterTap};
 use lm_engine::params;
@@ -695,7 +695,7 @@ fn output_eq_shapes_the_signal_ahead_of_the_limiter() {
     assert!((boost - flat - 12.0).abs() < 1.5, "asked for +12 dB at 1 kHz, got {flat} -> {boost}");
 
     let node = b.in_node();
-    rig.set_props(&node, &params::filter_params(&[("lim:enabled", 1.0), ("lim:th", params::db_to_linear(-1.0))]));
+    rig.set_props(&node, &params::filter_params(&limiter_pairs(&LimiterParams::default())));
     rig.settle(500);
     let limited = rig.measure(&meter, 500)[0];
     assert!(limited < 0.0 && limited < boost - 3.0, "boosted EQ clips the virtual mic: {limited} dBFS");
@@ -722,9 +722,8 @@ fn deep_bass_boosts_the_lows_without_touching_the_limiter() {
         rig.settle(500);
         let node = b.in_node();
         rig.set_props(&node, &params::channel_volumes(1.0));
-        rig.set_props(&node, &params::filter_params(&[
-            ("eq:enabled", 0.0), ("lim:enabled", limiter as u32 as f32), ("lim:th", params::db_to_linear(-1.0)),
-        ]));
+        rig.set_props(&node, &params::filter_params(&[("eq:enabled", 0.0)]));
+        rig.set_props(&node, &params::filter_params(&limiter_pairs(&LimiterParams { enabled: limiter, ..Default::default() })));
         [BassParams { enabled: false, ..boost }, boost, BassParams { headroom: true, ..boost }].map(|p| {
             rig.set_props(&node, &params::filter_params(&bass_pairs(&p)));
             rig.settle(700);
@@ -740,10 +739,11 @@ fn deep_bass_boosts_the_lows_without_touching_the_limiter() {
     assert!((raw - off).abs() < 0.2, "1 kHz moved: {off} -> {raw}");
     assert!((off - safe - 9.0).abs() < 0.3, "headroom trims by the boost: {off} -> {safe}");
     // A loud low note, just under the limiter's -1 dB threshold.
-    let [_, raw, safe] = run(36.0, 0.85, true);
+    let [off, raw, safe] = run(36.0, 0.85, true);
     let input = params::linear_to_db(0.85);
+    assert!((off - input).abs() < 0.3, "the limiter must leave sound below its threshold alone: {input} -> {off}");
     assert!((safe - input).abs() < 0.3, "headroom must keep it clear of the limiter: {input} -> {safe}");
-    assert!(raw < 0.5, "without headroom the limiter still protects the output: {raw}");
+    assert!(raw < -0.5, "without headroom the limiter still protects the output: {raw}");
 }
 
 /// The command the UI sends must reach that bus's plugin and no other.
